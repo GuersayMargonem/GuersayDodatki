@@ -3,7 +3,7 @@
 
     const MGA = window.MGA;
     if (!MGA || MGA.Shell) return;
-    const { VERSION, cfg, save, el, esc, clampN, shield, CSS, ICONS, UI, Alarm, E2, Fight, Update } = MGA;
+    const { VERSION, cfg, save, el, esc, clampN, shield, CSS, ICONS, UI, Alarm, E2, Fight, News, Update } = MGA;
 
     // =====================================================================
     //  PANEL DODATKÓW: tytuł, rząd ikon, rozwijana treść, zwijanie, kłódka (przypięcie)
@@ -12,12 +12,14 @@
         { id: 'fight', name: 'Podsumowanie walk', desc: 'Statystyki i weryfikacja logu po każdej walce.', api: Fight },
         { id: 'alarm', name: 'Alarm obecności', desc: 'Dźwięk i miganie karty, gdy na mapę wejdzie inny gracz.', api: Alarm },
         { id: 'e2', name: 'Powiadomienia Discord', desc: 'Elity II, herosi i wrogowie na kanał Discorda.', api: E2 },
+        { id: 'news', name: 'Darmowe przedmioty', desc: 'Odbiera pozycje za 0 SŁ z okna Aktualności.', api: News },
     ];
     const OLD_SCRIPTS = ['#mn-alarm-ui', '#margo-notifier-ui', '#mn-e2-ui', '#mfs-btn'];
     const ICON_TITLES = {
         fight: 'Walki – ustawienia podsumowania i historii',
         alarm: 'Alarm obecności – inni gracze na mapie',
         e2: 'Powiadomienia Discord – elity II, herosi i wrogowie',
+        news: 'Darmowe przedmioty – odbieranie z okna Aktualności',
         set: 'Dodatki – włączanie i wyłączanie',
     };
 
@@ -25,7 +27,7 @@
         const P = cfg.ui.panel;
         const SIDE_W = 36;
         let layer, panel, body, lockBtn, colBtn, toastEl, toastTimer, oldWarn, alarmCnt;
-        const icons = {}, panes = {}, inners = {}, offNotes = {}, homeStatus = {}, switches = { fight: [], alarm: [], e2: [] };
+        const icons = {}, panes = {}, inners = {}, offNotes = {}, homeStatus = {}, switches = { fight: [], alarm: [], e2: [], news: [] };
         let isOpen = false;
         let side = null, win = null; // ikonka w rogu mapy i otwierane nią okno podsumowania walk
 
@@ -191,7 +193,7 @@
 
             const row = el('div', { class: 'icons' });
             body = el('div', { class: 'body', hidden: true });
-            ['fight', 'alarm', 'e2', 'set'].forEach((id) => {
+            ['fight', 'alarm', 'e2', 'news', 'set'].forEach((id) => {
                 icons[id] = el('div', { class: 'ic', role: 'button', 'data-tip': ICON_TITLES[id], html: ICONS[id] });
                 icons[id].addEventListener('click', () => (isOpen && cfg.ui.tab === id ? close() : open(id)));
                 row.append(icons[id]);
@@ -387,7 +389,7 @@
             });
             layer.addEventListener('pointerdown', hideTip);
 
-            if (!['fight', 'alarm', 'e2', 'set'].includes(cfg.ui.tab)) cfg.ui.tab = 'fight';
+            if (!['fight', 'alarm', 'e2', 'news', 'set'].includes(cfg.ui.tab)) cfg.ui.tab = 'fight';
             build();
             setTab(cfg.ui.tab);
             refresh();

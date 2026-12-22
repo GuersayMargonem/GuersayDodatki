@@ -16,6 +16,27 @@ window.players = {}; window.mobs = {};
 window.Engine = { others: { check: () => players, updateData() {}, removeOne() {}, onClear() {} }, npcs: { check: () => mobs } };
 </script>
 <script>
+// Atrapa okna „Aktualności”: ikonka na pasku otwiera je po chwili; „kliknięte” zapisuje każdy „zakup”.
+window.clicked = []; window.refuse = [];
+Engine.hero = { d: { nick: 'Test', lvl: 50 } };
+Engine.tpls = { getTplByIdAndLoc: id => ({ 501: { name: 'Mikstura' }, 502: { name: 'Teleport' }, 503: { name: 'Skrzynia' } })[id] || null };
+const usedIds = new Set(['11']);
+window.openNews = () => {
+  const tile = (id, tpl, n, price, lvl = '', cls = '') => `<div class="news-classic-tile promo-tile-id-${id} swiper-slide ${cls} ${usedIds.has(id) ? 'is-used' : ''}" data-id="${id}"><div class="tile-items-wrapper"><div class="item-slot offer-${tpl}" data-amount="${n}"></div></div><div class="requires-level">${lvl}</div><div class="buy-button-wrapper"><div class="button small purple"><div class="label">Kup</div></div></div><div class="buy-info">${price}</div></div>`;
+  const w = document.createElement('div'); w.className = 'c-window';
+  w.innerHTML = '<div class="news-panel"><div class="for-you-swiper">'
+    + tile('11', 501, 1, '0SŁ') + tile('12', 502, 3, '0SŁ') + tile('13', 503, 1, '45SŁ') + tile('14', 503, 1, '10SŁ')
+    + tile('15', 503, 1, '0SŁ', 'Max Lvl: 30') + tile('16', 503, 1, '0,5SŁ') + tile('17', 501, 1, '') + tile('18', 501, 2, '0SŁ')
+    + tile('12', 502, 3, '0SŁ', '', 'swiper-slide--clone')
+    + '</div><div class="news-time-promo-tile promo-tile-id-20" data-id="20"><div class="price-time-promo-tile">0 SŁ</div><div class="buy-button-wrapper"><div class="buy-button-news button">Kup</div></div><div class="buy-info"></div></div></div>';
+  w.addEventListener('click', e => { const b = e.target.closest('.button'); if (!b) return; const id = b.closest('[data-id]').dataset.id; clicked.push(id);
+    if (!refuse.includes(id)) setTimeout(() => { usedIds.add(id); document.querySelectorAll('.promo-tile-id-' + id).forEach(t => t.classList.add('is-used')); }, 300); });
+  document.body.append(w); return w;
+};
+document.body.insertAdjacentHTML('beforeend', '<div class="main-buttons-container"><div class="widget-button"><div class="icon news-icon"></div></div></div>');
+document.querySelector('.widget-button').addEventListener('click', () => setTimeout(openNews, 200));
+</script>
+<script>
 // Wczytuje pliki z @require w kolejności z nagłówka, ale z tego folderu zamiast z sieci.
 (async () => {
   const main = await (await fetch('/panel.user.js', { cache: 'no-store' })).text();

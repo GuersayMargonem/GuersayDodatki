@@ -39,7 +39,7 @@
             [/^\+Krytyczne spowolnienie o (\d+)/i, 'info'],
             [/^\+(\d+) energii/i, 'energy'],
             [/^\+Zranienie \((\d+)\)/i, 'wound'],
-            [/^\+Ciężka rana/i, 'heavy'],
+            [/^\+(?:Ciężka|Głęboka) rana/i, 'heavy'],
             [/^\+Kombinacja x(\d+)/i, 'combo'],
             [/^-Aktywna redukcja niszczenia pancerza/i, 'info'],
             [/^Odporność na .+? [+-]\d+%/i, 'info'],
@@ -184,6 +184,7 @@
                     m[1].split(/,\s*|\s+i\s+/).forEach((n) => n.trim() && F.winners.push(n.trim()));
                     return;
                 }
+                if (/zdobył\S* (?:łącznie )?[\d\s]+ punkt\S* doświadczenia/i.test(L)) return;
                 if ((m = L.match(/^Poleg\S*\s+(.+)$/i))) {
                     m[1].split(/,\s*|\s+i\s+/).forEach((n) => n.trim() && F.fallen.push(n.trim()));
                     return;
@@ -262,7 +263,7 @@
                             const exp = Math.ceil(w.val * (100 - weak) / 100);
                             if (Math.abs(exp - d) > 1) anomaly(i, `${t}: obrażenia po zranieniu ${d}, oczekiwano ${exp} (zranienie ${w.val} osłabione o ${weak}%).`);
                         } else anomaly(i, `${t}: obrażenia po zranieniu, ale w logu nie widać nałożenia zranienia.`, 'info');
-                    } else if (/ciężk/i.test(kind)) src = heavyOn[t] || null;
+                    } else if (/ciężk|głębok/i.test(kind)) src = heavyOn[t] || null;
                     else if (/krwaw|udręk/i.test(kind)) src = anguishOn[t] || null;
                     if (!src) src = opp(t);
                     if (src) A(src).dmgDot += d;
@@ -546,17 +547,25 @@
             render();
         }
 
+        // Gra rozdziela linie wpisu znacznikiem <br>, który ginie w textContent (a w ukrytym oknie także w innerText).
+        function nodeText(node) {
+            const c = node.cloneNode(true);
+            c.querySelectorAll('br').forEach((b) => b.replaceWith('\n'));
+            c.querySelectorAll('div, p, li').forEach((b) => b.append('\n'));
+            return c.textContent || '';
+        }
+        const hasOwnText = (e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.nodeValue.trim());
         function extractText(container) {
             let e = container;
-            while (e.children.length === 1) e = e.children[0];
+            while (e.children.length === 1 && !hasOwnText(e)) e = e.children[0];
             let text;
-            const parts = [...e.children].map((c) => c.innerText || c.textContent || '');
+            const parts = hasOwnText(e) ? [] : [...e.children].map(nodeText);
             if (parts.length > 1) {
                 const si = parts.findIndex((p) => p.includes(START_TXT));
                 let ei = -1; parts.forEach((p, i) => { if (END_RE.test(p)) ei = i; });
                 if (si >= 0 && ei >= 0 && si > ei) parts.reverse();
                 text = parts.join('\n');
-            } else text = container.innerText || container.textContent || '';
+            } else text = nodeText(container);
             const k = text.lastIndexOf(START_TXT);
             return k >= 0 ? text.slice(k) : null;
         }

@@ -156,6 +156,8 @@ details { margin-top: 6px; } summary { cursor: pointer; color: #bfc4cb; }
         alarm: svg('M3.5 19c0-3.2 2.5-5 5.5-5s5.5 1.8 5.5 5M16 5.6a3 3 0 0 1 0 5.8M17.5 14.2c1.9.6 3 2.2 3 4.8', '<circle cx="9" cy="8" r="3.2"/>'),
         // wysyłka na Discord (papierowy samolot)
         e2: svg('M21 3L3 10.4l7.2 2.6L12.6 20zM21 3L10.2 13'),
+        // prezent
+        news: svg('M5 12v8h14v-8M12 8v12M12 8C9 8 7 7 7 5.3S9.5 3 12 8c2.5-5 5-4.4 5-2.7S15 8 12 8', '<rect x="3.5" y="8" width="17" height="4" rx="1"/>'),
         // suwaki – włączanie dodatków i ustawienia
         set: svg('M4 7h9M17 7h3M4 17h3M11 17h9', '<circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'),
         collapse: svg('M14 10l6-6M14 10V5.5M14 10h4.5M10 14l-6 6M10 14v4.5M10 14H5.5'),
