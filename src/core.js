@@ -7,7 +7,7 @@
 
     const PAGE = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
     const exportFn = (fn) => (typeof exportFunction === 'function' ? exportFunction(fn, PAGE) : fn);
-    const VERSION = '4.1.13'; // ustawia release.js
+    const VERSION = '4.1.14'; // ustawia release.js
     const WORLD = location.hostname.split('.')[0];
 
     // =====================================================================

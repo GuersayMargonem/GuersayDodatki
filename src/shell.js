@@ -96,7 +96,7 @@
         };
         function watchGame() {
             const g = gameRect(), m = mapRect();
-            const key = [g.left, g.top, g.right, g.bottom, m.left, m.top, m.right, m.bottom, +extraBar(), window.innerWidth, window.innerHeight].map(Math.round).join(',');
+            const key = [g.left, g.top, g.right, g.bottom, m.left, m.top, m.right, m.bottom, barTop(m), window.innerWidth, window.innerHeight].map(Math.round).join(',');
             if (!revealed) {
                 // pokaż, gdy obszar gry stoi w tym samym miejscu przez 2 kolejne sprawdzenia (albo po 8 s jako zapas)
                 if ((layerReady() && key === lastKey) || Date.now() - T0 > 8000) {
@@ -108,16 +108,23 @@
             } else if (key !== lastKey) place();
             lastKey = key;
         }
-        // Ikonka walk: zawsze w prawym dolnym rogu mapy (bez przesuwania). Liczona z położenia mapy, więc działa przy każdej rozdzielczości.
-        const extraBar = () => !!document.querySelector('.additional-bar-br'); // dodatkowy pasek przycisków gry zachodzi na ten róg
+        // Ikonka walk: zawsze w lewym dolnym rogu mapy (bez przesuwania). Liczona z położenia mapy, więc działa przy każdej rozdzielczości.
+        const sideX = (m) => clampN(Math.round(Math.max(m.left, 0) + 8), 0, window.innerWidth - SIDE_W);
+        // Dół wolnego miejsca w rogu: krawędź mapy albo góra dodatkowego paska przycisków gry, jeśli zachodzi na ikonkę.
+        function barTop(m) {
+            const x = sideX(m);
+            let y = Math.min(m.bottom, window.innerHeight);
+            document.querySelectorAll('.bottom-left-additional .widget-button').forEach((b) => {
+                const r = b.getBoundingClientRect();
+                if (r.width && r.right > x && r.left < x + SIDE_W && r.top < y) y = r.top;
+            });
+            return y;
+        }
         function placeSide() {
             if (!side) return;
             const m = mapRect();
-            const layerEl = document.querySelector('.game-layer');
-            const scale = layerEl && layerEl.offsetWidth ? m.width / layerEl.offsetWidth || 1 : 1; // powiększenie interfejsu gry
-            const up = extraBar() ? 49 * scale : 0;
-            side.style.left = clampN(Math.round(Math.min(m.right, window.innerWidth) - SIDE_W - 8), 0, window.innerWidth - SIDE_W) + 'px';
-            side.style.top = clampN(Math.round(Math.min(m.bottom, window.innerHeight) - up - SIDE_W - 6), 0, window.innerHeight - SIDE_W) + 'px';
+            side.style.left = sideX(m) + 'px';
+            side.style.top = clampN(Math.round(barTop(m) - SIDE_W - 6), 0, window.innerHeight - SIDE_W) + 'px';
             placeWin();
         }
         // Okno walk: nad ikonką, nie wyższe niż miejsce nad nią.
@@ -125,7 +132,7 @@
             if (!win || win.hidden) return;
             const sx = parseFloat(side.style.left), sy = parseFloat(side.style.top);
             win.style.maxHeight = Math.max(120, sy - 14) + 'px';
-            win.style.left = Math.max(8, Math.round(sx + SIDE_W - win.offsetWidth)) + 'px';
+            win.style.left = clampN(sx, 8, window.innerWidth - win.offsetWidth - 8) + 'px';
             win.style.top = Math.max(8, Math.round(sy - 6 - win.offsetHeight)) + 'px';
         }
         function openFight() {
