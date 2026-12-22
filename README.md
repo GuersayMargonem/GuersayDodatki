@@ -1,6 +1,6 @@
 # Margonem NI – Panel dodatków by GuerSay
 
-Alarm obecności, powiadomienia E2 na Discord i podsumowanie walk w jednym panelu.
+Alarm obecności, powiadomienia Discord i podsumowanie walk w jednym panelu.
 
 ## Instalacja
 

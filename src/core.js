@@ -7,6 +7,7 @@
 
     const PAGE = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
     const exportFn = (fn) => (typeof exportFunction === 'function' ? exportFunction(fn, PAGE) : fn);
+    const VERSION = '4.1.2'; // ustawia release.js
     const WORLD = location.hostname.split('.')[0];
 
     // =====================================================================
@@ -87,5 +88,5 @@
         'contextmenu', 'pointerdown', 'pointerup', 'touchstart', 'touchend'];
     const shield = (host) => SHIELD.forEach((t) => host.addEventListener(t, (e) => e.stopPropagation()));
 
-    Object.assign(MGA, { PAGE, exportFn, WORLD, cfg, save, el, esc, norm, clock, clampN, isOurs, shield });
+    Object.assign(MGA, { PAGE, exportFn, VERSION, WORLD, cfg, save, el, esc, norm, clock, clampN, isOurs, shield });
 })();

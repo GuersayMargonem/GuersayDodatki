@@ -1,8 +1,10 @@
 // ==UserScript==
 // @name         Margonem NI – Panel dodatków by GuerSay (Alarm · E2→Discord · Walki)
+// @name:pl      Margonem NI – Panel dodatków by GuerSay (Alarm · Powiadomienia Discord · Walki)
+// @name:en      Margonem NI – Panel dodatków by GuerSay (Alarm · Powiadomienia Discord · Walki)
 // @namespace    margonem-pakiet-dodatkow
-// @version      4.1.1
-// @description  Alarm obecności, powiadomienia E2 na Discord i podsumowanie walk w jednym oknie. Wszystko w jednym panelu z ikonami.
+// @version      4.1.2
+// @description  Alarm obecności, powiadomienia Discord i podsumowanie walk w jednym oknie. Wszystko w jednym panelu z ikonami.
 // @author       GuerSay
 // @match        https://*.margonem.pl/*
 // @match        https://*.margonem.com/*
@@ -22,12 +24,12 @@
 // @noframes
 // @updateURL    https://raw.githubusercontent.com/GuersayMargonem/GuersayDodatki/main/panel.user.js
 // @downloadURL  https://raw.githubusercontent.com/GuersayMargonem/GuersayDodatki/main/panel.user.js
-// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.1/src/core.js
-// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.1/src/ui.js
-// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.1/src/alarm.js
-// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.1/src/e2.js
-// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.1/src/fight.js
-// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.1/src/shell.js
+// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.2/src/core.js
+// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.2/src/ui.js
+// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.2/src/alarm.js
+// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.2/src/e2.js
+// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.2/src/fight.js
+// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.2/src/shell.js
 // ==/UserScript==
 
 /*

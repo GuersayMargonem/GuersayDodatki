@@ -3,7 +3,7 @@
 
     const MGA = window.MGA;
     if (!MGA || MGA.Shell) return;
-    const { cfg, save, el, esc, clampN, shield, CSS, ICONS, UI, Alarm, E2, Fight } = MGA;
+    const { VERSION, cfg, save, el, esc, clampN, shield, CSS, ICONS, UI, Alarm, E2, Fight } = MGA;
 
     // =====================================================================
     //  PANEL DODATKÓW: tytuł, rząd ikon, rozwijana treść, zwijanie, kłódka (przypięcie)
@@ -131,7 +131,7 @@
             colBtn = el('div', { class: 'hb', role: 'button' });
             lockBtn = el('div', { class: 'hb lock', role: 'button' });
             const head = el('div', { class: 'ph' }, colBtn,
-                el('div', { class: 't' }, 'Panel dodatków', el('small', { text: 'by GuerSay' })), lockBtn);
+                el('div', { class: 't' }, 'Panel dodatków', el('small', { text: `by GuerSay · v${VERSION}` })), lockBtn);
 
             const row = el('div', { class: 'icons' });
             body = el('div', { class: 'body', hidden: true });

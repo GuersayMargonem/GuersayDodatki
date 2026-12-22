@@ -20,11 +20,11 @@
   background: rgba(32, 34, 38, .96); border: 1px solid #4b4f57; border-radius: 10px;
   box-shadow: 0 0 0 1px rgba(0,0,0,.55), 0 6px 18px rgba(0,0,0,.55); }
 .panel.wide { width: 410px; }
-.ph { display: flex; align-items: center; gap: 2px; height: 30px; padding: 0 6px; flex: none; user-select: none; }
+.ph { display: flex; align-items: center; gap: 2px; height: 38px; padding: 0 6px; flex: none; user-select: none; }
 .panel:not(.locked) .ph { cursor: move; }
 .ph .t { flex: 1; min-width: 0; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  color: #fff; font-weight: bold; font-size: 13px; }
-.ph .t small { margin-left: 4px; color: #8d939c; font-weight: normal; font-size: 10px; }
+  color: #fff; font-weight: bold; font-size: 13px; line-height: 15px; }
+.ph .t small { display: block; line-height: 12px; color: #8d939c; font-weight: normal; font-size: 10px; }
 .hb { width: 24px; height: 24px; flex: none; display: flex; align-items: center; justify-content: center; border-radius: 6px;
   color: #aeb4bd; cursor: pointer; }
 .hb:hover { background: #3a3d44; color: #fff; }
