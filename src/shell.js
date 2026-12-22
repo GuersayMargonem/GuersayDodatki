@@ -3,7 +3,7 @@
 
     const MGA = window.MGA;
     if (!MGA || MGA.Shell) return;
-    const { VERSION, cfg, save, el, esc, clampN, shield, CSS, ICONS, UI, Alarm, E2, Fight } = MGA;
+    const { VERSION, cfg, save, el, esc, clampN, shield, CSS, ICONS, UI, Alarm, E2, Fight, Update } = MGA;
 
     // =====================================================================
     //  PANEL DODATKÓW: tytuł, rząd ikon, rozwijana treść, zwijanie, kłódka (przypięcie)
@@ -144,6 +144,9 @@
             });
             alarmCnt = el('span', { class: 'cnt' });
             icons.alarm.append(alarmCnt);
+            const updateCnt = el('span', { class: 'cnt' });
+            icons.set.append(updateCnt);
+            Update.onChange((v) => { updateCnt.textContent = v ? '!' : ''; });
 
             panel = el('div', { class: 'panel' }, head, row, body);
             layer.append(panel);
@@ -203,6 +206,7 @@
                 homeStatus[m.id] = el('div', { class: 'st' });
                 pane.append(el('div', { class: 'mod' }, moduleSwitch(m, true), homeStatus[m.id]));
             });
+            Update.buildTab(pane);
             pane.append(
                 UI.section('Panel'),
                 UI.muted('Kłódka w prawym górnym rogu przypina panel; otwarta pozwala przesunąć go za nagłówek. Strzałki po lewej zwijają panel do samego paska tytułu.'),

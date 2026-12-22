@@ -7,7 +7,7 @@
 
     const PAGE = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
     const exportFn = (fn) => (typeof exportFunction === 'function' ? exportFunction(fn, PAGE) : fn);
-    const VERSION = '4.1.2'; // ustawia release.js
+    const VERSION = '4.1.3'; // ustawia release.js
     const WORLD = location.hostname.split('.')[0];
 
     // =====================================================================
@@ -19,6 +19,7 @@
         alarm: { sound: true, volume: 0.2, everyNewPlayer: true, flashTitle: true },
         e2: { webhook: '', e2: true, heroes: false, onColor: true, onTimers: true, onMap: true, onClan: true },
         fight: { toast: true, autoOpen: false },
+        update: { auto: true },
         ui: {
             tab: 'fight',
             fightView: 'last',

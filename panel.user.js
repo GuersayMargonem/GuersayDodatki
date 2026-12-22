@@ -1,9 +1,9 @@
 // ==UserScript==
 // @name         Margonem NI – Panel dodatków by GuerSay (Alarm · E2→Discord · Walki)
-// @name:pl      Margonem NI – Panel dodatków by GuerSay (Alarm · Powiadomienia Discord · Walki)
-// @name:en      Margonem NI – Panel dodatków by GuerSay (Alarm · Powiadomienia Discord · Walki)
+// @name:pl      Margonem NI – Panel dodatków by GuerSay
+// @name:en      Margonem NI – Panel dodatków by GuerSay
 // @namespace    margonem-pakiet-dodatkow
-// @version      4.1.2
+// @version      4.1.3
 // @description  Alarm obecności, powiadomienia Discord i podsumowanie walk w jednym oknie. Wszystko w jednym panelu z ikonami.
 // @author       GuerSay
 // @match        https://*.margonem.pl/*
@@ -24,12 +24,13 @@
 // @noframes
 // @updateURL    https://raw.githubusercontent.com/GuersayMargonem/GuersayDodatki/main/panel.user.js
 // @downloadURL  https://raw.githubusercontent.com/GuersayMargonem/GuersayDodatki/main/panel.user.js
-// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.2/src/core.js
-// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.2/src/ui.js
-// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.2/src/alarm.js
-// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.2/src/e2.js
-// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.2/src/fight.js
-// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.2/src/shell.js
+// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.3/src/core.js
+// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.3/src/ui.js
+// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.3/src/alarm.js
+// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.3/src/e2.js
+// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.3/src/fight.js
+// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.3/src/update.js
+// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.3/src/shell.js
 // ==/UserScript==
 
 /*
@@ -46,12 +47,12 @@
     window.__mgaLoaded = true;
 
     const MGA = window.MGA || {};
-    const missing = ['UI', 'Alarm', 'E2', 'Fight', 'Shell'].filter((k) => !MGA[k]);
+    const missing = ['UI', 'Alarm', 'E2', 'Fight', 'Update', 'Shell'].filter((k) => !MGA[k]);
     if (missing.length) {
         console.error('[Panel dodatków] nie wczytały się pliki z src/, brakuje: ' + missing.join(', '));
         return;
     }
-    const { Alarm, E2, Fight, Shell } = MGA;
+    const { VERSION, Alarm, E2, Fight, Update, Shell } = MGA;
 
     // =====================================================================
     //  START – czekamy, aż gra zbuduje interfejs
@@ -69,6 +70,7 @@
         step('alarm', () => { Alarm.start(); Alarm.onCount(Shell.refresh); });
         step('E2', E2.start);
         step('walki', Fight.start);
-        console.log('%c[Panel dodatków] uruchomiony', 'color:#7fcf68');
+        step('aktualizacje', Update.start);
+        console.log(`%c[Panel dodatków] v${VERSION} uruchomiony`, 'color:#7fcf68');
     }, 300);
 })();

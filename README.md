@@ -20,6 +20,7 @@ Alarm obecności, powiadomienia Discord i podsumowanie walk w jednym panelu.
 | `src/alarm.js` | alarm obecności |
 | `src/e2.js` | Powiadomienia Discord (E2 i herosi) |
 | `src/fight.js` | podsumowanie walk |
+| `src/update.js` | sprawdzanie aktualizacji |
 | `src/shell.js` | okno panelu |
 
 Pliki ładują się w kolejności z nagłówka i widzą się przez wspólny obiekt `window.MGA`.

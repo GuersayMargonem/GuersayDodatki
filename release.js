@@ -18,6 +18,10 @@ if (repo) {
 s = s.replace(/(@version\s+)\S+/, (_, a) => a + version)
     .replace(/(cdn\.jsdelivr\.net\/gh\/[^@\s]+@)[^/\s]+/g, (_, a) => a + version);
 fs.writeFileSync(file, s);
+if (repo) {
+    const upd = path.join(__dirname, 'src', 'update.js');
+    fs.writeFileSync(upd, fs.readFileSync(upd, 'utf8').replace(/(raw\.githubusercontent\.com\/)[^/\s]+\/[^/\s]+/g, (_, a) => a + repo));
+}
 const core = path.join(__dirname, 'src', 'core.js');
 fs.writeFileSync(core, fs.readFileSync(core, 'utf8').replace(/(const VERSION = ')[^']*/, (_, a) => a + version));
 console.log(s.match(/^\/\/ @(version|updateURL|downloadURL|require).*$/gm).join('\n'));
