@@ -44,7 +44,7 @@
 /* boczna ikonka walk */
 .side { position: absolute; pointer-events: auto; width: 36px; height: 36px; display: flex; align-items: center; justify-content: center;
   background: rgba(32, 34, 38, .92); border: 1px solid #4b4f57; border-radius: 9px; box-shadow: 0 2px 8px rgba(0,0,0,.55);
-  color: #cdd2d9; cursor: pointer; touch-action: none; user-select: none; }
+  color: #cdd2d9; cursor: pointer; user-select: none; }
 .side:hover { background: #363940; color: #fff; }
 .side.on { background: #3d414a; border-color: #5b9bff; color: #fff; }
 .side svg { width: 20px; height: 20px; pointer-events: none; }
@@ -59,7 +59,7 @@
 .win { position: absolute; pointer-events: auto; width: 430px; max-width: calc(100vw - 16px); display: flex; flex-direction: column;
   background: rgba(32, 34, 38, .97); border: 1px solid #4b4f57; border-radius: 10px; box-shadow: 0 0 0 1px rgba(0,0,0,.55), 0 6px 18px rgba(0,0,0,.55); }
 .win .ph { height: 32px; padding-left: 30px; }
-.win .body { max-height: min(560px, calc(100vh - 60px)); }
+.win .body { flex: 0 1 auto; min-height: 0; max-height: 560px; }
 .win[hidden], .body[hidden] { display: none; }
 .pane[hidden] { display: none; }
 

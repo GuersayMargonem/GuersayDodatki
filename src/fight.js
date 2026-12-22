@@ -644,7 +644,7 @@
                 el('details', { class: 'savebox' }, saveInfo, saveBoxes,
                     UI.muted('Dotyczy nowych walk. W walce z grupą liczy się najwyższa ranga.')),
                 UI.section('Ustawienia'),
-                UI.check('Pokaż ikonkę w rogu mapy', 'fight.sideIcon', { hint: 'Otwiera i zamyka okno z podsumowaniem i historią walk; można ją przeciągnąć', onChange: () => MGA.Shell.refresh() }),
+                UI.check('Pokaż ikonkę w rogu mapy', 'fight.sideIcon', { hint: 'Otwiera i zamyka okno z podsumowaniem i historią walk', onChange: () => MGA.Shell.refresh() }),
                 UI.check('Pokaż dymek z wynikiem', 'fight.toast', { hint: 'Kliknięcie w dymek otwiera podsumowanie' }),
                 UI.check('Po walce od razu otwórz podsumowanie', 'fight.autoOpen'));
         };

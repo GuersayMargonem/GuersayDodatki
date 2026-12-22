@@ -7,7 +7,7 @@
 
     const PAGE = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
     const exportFn = (fn) => (typeof exportFunction === 'function' ? exportFunction(fn, PAGE) : fn);
-    const VERSION = '4.1.11'; // ustawia release.js
+    const VERSION = '4.1.12'; // ustawia release.js
     const WORLD = location.hostname.split('.')[0];
 
     // =====================================================================
@@ -26,7 +26,6 @@
             tab: 'fight',
             fightView: 'last',
             panel: { dx: 0, dy: 0, placed: false, locked: true, collapsed: false, rev: 4 },
-            side: { dx: 0, dy: 0, placed: false },
         },
         migrated: false,
     };

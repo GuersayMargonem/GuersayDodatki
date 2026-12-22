@@ -23,7 +23,6 @@
 
     const Shell = (() => {
         const P = cfg.ui.panel;
-        const SIDE = cfg.ui.side;
         const SIDE_W = 36;
         let layer, panel, body, lockBtn, colBtn, toastEl, toastTimer, oldWarn, alarmCnt;
         const icons = {}, panes = {}, inners = {}, offNotes = {}, homeStatus = {}, switches = { fight: [], alarm: [], e2: [] };
@@ -95,7 +94,7 @@
         };
         function watchGame() {
             const g = gameRect(), m = mapRect();
-            const key = [g.left, g.top, g.right, g.bottom, m.left, m.top, m.right, m.bottom, window.innerWidth, window.innerHeight].map(Math.round).join(',');
+            const key = [g.left, g.top, g.right, g.bottom, m.left, m.top, m.right, m.bottom, +extraBar(), window.innerWidth, window.innerHeight].map(Math.round).join(',');
             if (!revealed) {
                 // pokaż, gdy obszar gry stoi w tym samym miejscu przez 2 kolejne sprawdzenia (albo po 8 s jako zapas)
                 if ((layerReady() && key === lastKey) || Date.now() - T0 > 8000) {
@@ -107,28 +106,25 @@
             } else if (key !== lastKey) place();
             lastKey = key;
         }
-        // Ikonka walk: domyślnie w prawym górnym rogu mapy (po lewej otwiera się panel).
+        // Ikonka walk: zawsze w prawym dolnym rogu mapy (bez przesuwania). Liczona z położenia mapy, więc działa przy każdej rozdzielczości.
+        const extraBar = () => !!document.querySelector('.additional-bar-br'); // dodatkowy pasek przycisków gry zachodzi na ten róg
         function placeSide() {
             if (!side) return;
-            const g = gameRect(), m = mapRect();
-            const p = SIDE.placed ? { x: g.left + SIDE.dx, y: g.top + SIDE.dy }
-                : { x: m.right - SIDE_W - 8, y: m.top + 8 };
-            side.style.left = clampN(Math.round(p.x), 0, window.innerWidth - SIDE_W) + 'px';
-            side.style.top = clampN(Math.round(p.y), 0, window.innerHeight - SIDE_W) + 'px';
+            const m = mapRect();
+            const layerEl = document.querySelector('.game-layer');
+            const scale = layerEl && layerEl.offsetWidth ? m.width / layerEl.offsetWidth || 1 : 1; // powiększenie interfejsu gry
+            const up = extraBar() ? 49 * scale : 0;
+            side.style.left = clampN(Math.round(Math.min(m.right, window.innerWidth) - SIDE_W - 8), 0, window.innerWidth - SIDE_W) + 'px';
+            side.style.top = clampN(Math.round(Math.min(m.bottom, window.innerHeight) - up - SIDE_W - 6), 0, window.innerHeight - SIDE_W) + 'px';
             placeWin();
         }
-        // Okno walk: pod ikonką; gdy się tam nie mieści – obok niej, żeby jej nie zasłonić.
+        // Okno walk: nad ikonką, nie wyższe niż miejsce nad nią.
         function placeWin() {
             if (!win || win.hidden) return;
             const sx = parseFloat(side.style.left), sy = parseFloat(side.style.top);
-            const w = win.offsetWidth, h = win.offsetHeight, W = window.innerWidth, H = window.innerHeight;
-            let x = sx + SIDE_W - w, y = sy + SIDE_W + 6;
-            if (y + h > H - 8) {
-                y = Math.max(8, H - 8 - h);
-                x = sx - w - 6 >= 8 ? sx - w - 6 : sx + SIDE_W + 6;
-            }
-            win.style.left = clampN(Math.round(x), 8, Math.max(8, W - w - 8)) + 'px';
-            win.style.top = Math.round(y) + 'px';
+            win.style.maxHeight = Math.max(120, sy - 14) + 'px';
+            win.style.left = Math.max(8, Math.round(sx + SIDE_W - win.offsetWidth)) + 'px';
+            win.style.top = Math.max(8, Math.round(sy - 6 - win.offsetHeight)) + 'px';
         }
         function openFight() {
             win.hidden = false;
@@ -151,35 +147,10 @@
             new ResizeObserver(placeWin).observe(win);
         }
         function buildSide() {
-            side = el('div', { class: 'side', role: 'button', 'data-tip': 'Podsumowanie walk – kliknij, aby otworzyć lub zamknąć; przeciągnij, aby przesunąć', html: ICONS.fight });
+            side = el('div', { class: 'side', role: 'button', 'data-tip': 'Podsumowanie walk – kliknij, aby otworzyć lub zamknąć', html: ICONS.fight });
             side.style.visibility = 'hidden';
             layer.append(side);
-            let drag = null;
-            side.addEventListener('pointerdown', (e) => {
-                if (e.button !== 0) return;
-                const r = side.getBoundingClientRect();
-                drag = { x: e.clientX, y: e.clientY, l: r.left, t: r.top, moved: false };
-                try { side.setPointerCapture(e.pointerId); } catch (err) { /* wskaźnik już puszczony */ }
-                e.preventDefault();
-            });
-            side.addEventListener('pointermove', (e) => {
-                if (!drag) return;
-                const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-                if (!drag.moved && Math.hypot(dx, dy) < 5) return; // drobne drgnięcie ręki to nadal kliknięcie
-                drag.moved = true;
-                const g = gameRect();
-                const x = clampN(drag.l + dx, 0, window.innerWidth - SIDE_W);
-                const y = clampN(drag.t + dy, 0, window.innerHeight - SIDE_W);
-                Object.assign(SIDE, { dx: Math.round(x - g.left), dy: Math.round(y - g.top), placed: true });
-                placeSide();
-            });
-            side.addEventListener('pointerup', () => {
-                if (!drag) return;
-                const { moved } = drag;
-                drag = null;
-                if (moved) save(); else toggleFight();
-            });
-            side.addEventListener('pointercancel', () => { if (drag && drag.moved) save(); drag = null; });
+            side.addEventListener('click', toggleFight);
         }
         function place() {
             if (!panel) return;
@@ -297,7 +268,7 @@
             pane.append(
                 UI.section('Panel'),
                 UI.muted('Kłódka w prawym górnym rogu przypina panel; otwarta pozwala przesunąć go za nagłówek. Strzałki po lewej zwijają panel do samego paska tytułu.'),
-                UI.buttons(UI.button('Domyślne miejsce panelu i ikonki', () => { P.placed = false; SIDE.placed = false; setLocked(true); place(); }, { kind: 'grey' })),
+                UI.buttons(UI.button('Domyślne miejsce panelu', () => { P.placed = false; setLocked(true); place(); }, { kind: 'grey' })),
             );
         }
 

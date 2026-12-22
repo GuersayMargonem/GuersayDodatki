@@ -53,10 +53,14 @@
             if (!audioCtx) { const Ctx = window.AudioContext || window.webkitAudioContext; if (Ctx) audioCtx = new Ctx(); }
             return audioCtx;
         };
-        const synth = (id) => {
+        // Zwraca false, gdy przeglądarka nie pozwala jeszcze grać. Nut nie planujemy wtedy wcale, inaczej zagrałyby po odblokowaniu drugi raz.
+        const synth = async (id) => {
             const ctx = getAudioCtx();
-            if (!ctx) return;
-            if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+            if (!ctx) return true;
+            if (ctx.state !== 'running') {
+                await Promise.race([ctx.resume().catch(() => {}), new Promise((ok) => setTimeout(ok, 400))]); // przy blokadzie resume() czeka bez końca
+                if (ctx.state !== 'running') return false;
+            }
             const { type, bell, gain: level, notes } = SYNTH[id];
             const tone = (kind, t, freq, len, peak, endFreq) => {
                 const osc = ctx.createOscillator();
@@ -78,26 +82,34 @@
                 tone(type, t, freq, len, peak, endFreq);
                 if (bell) tone('sine', t, freq * 2.76, len * 0.4, peak * 0.3); // metaliczny poblask dzwonka
             });
+            return true;
         };
-        const playSound = (id = 'default') => {
-            if (cfg.alarm.volume <= 0 || id === 'none') return;
-            if (id !== 'default') synth(id);
-            else if (audioFileOk) {
+        const playSound = async (id = 'default') => {
+            if (cfg.alarm.volume <= 0 || id === 'none') return true;
+            if (id !== 'default') return synth(id);
+            if (audioFileOk) {
                 sound.volume = cfg.alarm.volume;
                 sound.currentTime = 0;
-                sound.play().catch(() => synth('beep'));
-            } else synth('beep');
+                try { await sound.play(); return true; } catch (e) { if (e && e.name === 'NotAllowedError') return false; }
+            }
+            return synth('beep');
         };
 
-        // Przeglądarka gra dźwięk dopiero po interakcji użytkownika
+        // Po wejściu na stronę przeglądarka może blokować dźwięk do pierwszego kliknięcia. Po zmianie postaci zwykle nie blokuje
+        // (gracz klikał już na tej stronie), więc zawsze próbujemy zagrać, a dopiero po odmowie czekamy na kliknięcie lub klawisz.
         let userInteracted = false;
         let pendingAlert = null; // grupa, której dźwięk czeka na pierwsze kliknięcie
+        const playAlert = async (group) => {
+            if (await playSound(soundOf(group))) return;
+            if (!cfg.modules.alarm || !cfg.alarm.sound || !count) return;
+            if (userInteracted) playSound(soundOf(group)); // kliknięcie przyszło w trakcie próby
+            else if (!pendingAlert || GROUPS.indexOf(GROUP[group]) < GROUPS.indexOf(GROUP[pendingAlert])) pendingAlert = group;
+        };
         const UNLOCK = ['pointerdown', 'keydown'];
         const unlockAudio = () => {
             if (userInteracted) return;
             userInteracted = true;
-            const ctx = getAudioCtx();
-            if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
+            if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
             UNLOCK.forEach((ev) => document.removeEventListener(ev, unlockAudio, true));
             if (pendingAlert && cfg.modules.alarm && cfg.alarm.sound) playSound(soundOf(pendingAlert));
             pendingAlert = null;
@@ -154,9 +166,7 @@
             const text = group === 'other' ? `Gracz na mapie (${n})` : `${g.name} na mapie: ${nicks.join(', ')}`;
             console.log(`%c[Dodatki] ${text}`, `color:${isHostile(group) ? '#ff6b5b' : '#f1c40f'};font-weight:bold`);
             if (cfg.alarm.flashTitle) startTitleFlash(`${g.icon} ${text}!`);
-            if (!cfg.alarm.sound) return;
-            if (userInteracted) playSound(soundOf(group));
-            else if (!pendingAlert || GROUPS.indexOf(g) < GROUPS.indexOf(GROUP[pendingAlert])) pendingAlert = group;
+            if (cfg.alarm.sound) playAlert(group);
         };
 
         // Kogo zgłosić: nowi gracze, a wrogowie zawsze (także gdy gra dosłała relację chwilę po wejściu gracza).
