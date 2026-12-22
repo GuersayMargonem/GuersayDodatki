@@ -85,6 +85,9 @@ input[type=range] { flex: 1; accent-color: #3f7be0; }
 .input, textarea { width: 100%; min-width: 0; padding: 4px 7px; border: 1px solid #4b4f57; border-radius: 6px; background: #1b1d20; color: #eee;
   font: 12px Arial, sans-serif; user-select: text; }
 .input:focus, textarea:focus { outline: none; border-color: #5b9bff; }
+.savebox { margin: 0 0 8px; padding: 5px 8px; border: 1px solid #3d4047; border-radius: 7px; background: #2a2d32; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; column-gap: 12px; }
+.tag { display: inline-block; padding: 0 5px; border: 1px solid #555a63; border-radius: 4px; color: #bfc4cb; font-size: 10px; font-weight: normal; }
 select.input { flex: none; width: 150px; cursor: pointer; }
 [hidden] { display: none; }
 textarea { height: 150px; resize: vertical; font: 11px Consolas, monospace; }

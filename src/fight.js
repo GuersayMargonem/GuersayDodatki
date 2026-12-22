@@ -3,7 +3,7 @@
 
     const MGA = window.MGA;
     if (!MGA || MGA.Fight) return;
-    const { PAGE, exportFn, cfg, save, el, esc, isOurs, UI } = MGA;
+    const { PAGE, exportFn, cfg, save, el, esc, norm, isOurs, UI } = MGA;
 
     // =====================================================================
     //  DODATEK 3: PODSUMOWANIE I WERYFIKACJA WALK
@@ -389,11 +389,68 @@
         const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } };
         const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { console.warn('[Dodatki] zapis nieudany', e); } };
         const hash = (s) => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
-        const storeFight = (text, F) => {
+        // ---- Z kim była walka: gracz albo ranga potwora (pole wt w silniku gry, te same progi co w dymkach gry) ----
+        const KINDS = [
+            { id: 'player', name: 'Gracz', plural: 'Gracze' },
+            { id: 'common', name: 'Zwykły potwór', plural: 'Zwykłe potwory', wt: -Infinity },
+            { id: 'elite', name: 'Elita', plural: 'Elity', wt: 10 },
+            { id: 'elite2', name: 'Elita II', plural: 'Elity II', wt: 20 },
+            { id: 'elite3', name: 'Elita III', plural: 'Elity III', wt: 30 },
+            { id: 'hero', name: 'Heros', plural: 'Herosi', wt: 80 },
+            { id: 'colossus', name: 'Kolos', plural: 'Kolosi', wt: 90 },
+            { id: 'titan', name: 'Tytan', plural: 'Tytani', wt: 100 },
+            { id: 'unknown', name: 'Nierozpoznany', plural: 'Nierozpoznane' },
+        ];
+        const KIND_NAME = Object.fromEntries(KINDS.map((k) => [k.id, k.name]));
+        const kindOfWt = (wt) => KINDS.filter((k) => k.wt !== undefined && wt >= k.wt).pop().id;
+        const cleanName = (s) => norm(String(s || '').replace(/\[\/?[a-z]+[^\]]*\]/gi, ''));
+
+        // W danych walki nie ma rangi, a pokonany potwór znika z mapy, więc rangi zapamiętujemy, gdy jeszcze na niej stoi.
+        const wtById = new Map(), wtByName = new Map();
+        let battle = null; // ostatnio widziani przeciwnicy
+        const watchBattle = () => {
+            const E = PAGE.Engine;
+            if (!E) return;
+            try {
+                const npcs = E.npcs && typeof E.npcs.check === 'function' ? E.npcs.check() : null;
+                if (wtById.size > 3000) { wtById.clear(); wtByName.clear(); }
+                for (const id of Object.keys(npcs || {})) {
+                    const d = npcs[id] && npcs[id].d;
+                    if (!d || d.wt == null || !Number.isFinite(+d.wt)) continue;
+                    wtById.set(String(id), +d.wt);
+                    wtByName.set(cleanName(d.nick), +d.wt);
+                }
+            } catch (e) { /* silnik jeszcze niegotowy */ }
+            try {
+                const list = Object.values((E.battle && E.battle.warriorsList) || {});
+                if (!list.length || E.battle.myteam == null) return;
+                const foes = list.filter((w) => w.team !== undefined && String(w.team) !== String(E.battle.myteam)).map((w) => {
+                    const id = typeof w.getOriginalId === 'function' ? w.getOriginalId() : w.originalId;
+                    return { name: cleanName(w.name), npc: !!Number(w.npc), wt: wtById.get(String(id)) };
+                });
+                if (foes.length) battle = { foes };
+            } catch (e) { /* walka właśnie się zamyka */ }
+        };
+        const heroName = () => { try { return cleanName(PAGE.Engine.hero.d.nick); } catch (e) { return ''; } };
+        const isPlayerNearby = (name) => {
+            try { return Object.values(PAGE.Engine.others.check()).some((o) => o && o.d && cleanName(o.d.nick) === name); } catch (e) { return false; }
+        };
+        const classify = (F) => {
+            let foes = battle && battle.foes.some((f) => F.actors[f.name]) ? battle.foes : null;
+            if (!foes) { // np. wklejony log: zostają same nazwy
+                const mine = F.sides[1].includes(heroName()) ? 1 : 0;
+                foes = F.sides[1 - mine].map((name) => ({ name, npc: !isPlayerNearby(name) }));
+            }
+            if (foes.some((f) => !f.npc)) return 'player';
+            const wts = foes.map((f) => (f.wt !== undefined ? f.wt : wtByName.get(f.name))).filter((wt) => wt !== undefined);
+            return wts.length ? kindOfWt(Math.max(...wts)) : 'unknown'; // w grupie liczy się najwyższa ranga
+        };
+
+        const storeFight = (text, F, kind) => {
             const id = hash(text);
             const hist = load(LS_HIST, []);
             if (hist.some((h) => h.id === id)) return;
-            hist.unshift({ id, time: Date.now(), title: fightTitle(F), winner: F.winners.join(', '),
+            hist.unshift({ id, time: Date.now(), kind, title: fightTitle(F), winner: F.winners.join(', '),
                 issues: F.anomalies.filter((a) => a.level === 'warn').length, unparsed: F.unparsed.length, text });
             store(LS_HIST, hist.slice(0, MAX_HIST));
         };
@@ -411,9 +468,10 @@
 
         function renderFight(F) {
             const warns = F.anomalies.filter((a) => a.level === 'warn');
-            let h = `<div><span class="ttl">${esc(fightTitle(F))}</span><br>${F.ended
+            let h = `<div><span class="ttl">${esc(fightTitle(F))}</span> <span class="tag">${esc(KIND_NAME[F.kind] || KIND_NAME.unknown)}</span><br>${F.ended
                 ? (F.draw ? 'Remis' : 'Zwycięzca: <b>' + esc(F.winners.join(', ') || '?') + '</b>')
                 : '<span class="warn">Walka niezakończona</span>'}</div>`;
+            if (F.skipped) h += '<div class="muted">Nie zapisano w historii – ten typ walk jest odznaczony wyżej, w „Zapisuj w historii walki z”.</div>';
             h += table(F, statRows(F));
             const lr = legendRows(F);
             h += '<div class="sec">Bonusy legendarne</div>';
@@ -443,7 +501,7 @@
             } else if (v === 'hist') {
                 const hist = load(LS_HIST, []);
                 viewEl.innerHTML = hist.length
-                    ? hist.map((x, i) => `<div class="hist" data-i="${i}">${new Date(x.time).toLocaleString('pl-PL')}<br><b>${esc(x.title)}</b> — wygrał: ${esc(x.winner || '?')}
+                    ? hist.map((x, i) => `<div class="hist" data-i="${i}">${new Date(x.time).toLocaleString('pl-PL')}${KIND_NAME[x.kind] ? ` <span class="tag">${esc(KIND_NAME[x.kind])}</span>` : ''}<br><b>${esc(x.title)}</b> — wygrał: ${esc(x.winner || '?')}
                         ${x.issues ? `<span class="warn">(${x.issues} uwag)</span>` : '<span class="ok">✔</span>'}</div>`).join('')
                       + `<div class="btns">${btn('clear', 'Wyczyść historię', 'red')}</div>`
                     : '<div class="muted">Historia jest pusta.</div>';
@@ -454,9 +512,12 @@
         }
         const setView = (v) => { cfg.ui.fightView = v; save(); render(); };
 
-        function show(F, text, storeIt) {
+        // storeIt: 'auto' – według ustawienia „Zapisuj w historii”, 'always' – zawsze (wklejony log), brak – nie zapisuj
+        function show(F, text, storeIt, kind) {
             current = F; currentText = text; note = '';
-            if (storeIt) storeFight(text, F);
+            F.kind = kind || classify(F);
+            F.skipped = storeIt === 'auto' && !cfg.fight.save[F.kind];
+            if (storeIt && !F.skipped) storeFight(text, F, F.kind);
             cfg.ui.fightView = 'last';
             render();
         }
@@ -499,7 +560,7 @@
         }
         const grab = () => {
             const text = grabFromPage();
-            if (text) { show(parseFight(text), text, END_RE.test(text)); return; }
+            if (text) { show(parseFight(text), text, END_RE.test(text) && 'auto'); return; }
             current = null;
             note = 'Nie znalazłem logu walki na stronie (szukam tekstu „Rozpoczęła się walka”). Otwórz log walki w grze albo wklej go ręcznie.';
             cfg.ui.fightView = 'last';
@@ -519,7 +580,7 @@
                 if (!t) return;
                 if (t.classList.contains('hist')) {
                     const x = load(LS_HIST, [])[+t.dataset.i];
-                    if (x) show(parseFight(x.text), x.text, false);
+                    if (x) show(parseFight(x.text), x.text, false, x.kind);
                     return;
                 }
                 switch (t.dataset.act) {
@@ -528,12 +589,28 @@
                     case 'copylog': if (currentText) navigator.clipboard.writeText(currentText); break;
                     case 'analyze': {
                         const ta = viewEl.querySelector('textarea'), cb = viewEl.querySelector('input[type=checkbox]');
-                        if (ta.value.trim()) show(parseFight(ta.value), ta.value, cb.checked);
+                        if (ta.value.trim()) show(parseFight(ta.value), ta.value, cb.checked && 'always');
                         break;
                     }
                 }
             });
-            pane.append(seg, viewEl,
+            const saveBoxes = el('div', { class: 'grid2' }, KINDS.map((k) => {
+                const input = el('input', { type: 'checkbox' });
+                input.checked = !!cfg.fight.save[k.id];
+                input.addEventListener('change', () => { cfg.fight.save[k.id] = input.checked; save(); });
+                return el('label', { class: 'row' }, input, el('span', { class: 'lbl', text: k.plural }));
+            }));
+            const saveInfo = el('summary');
+            const syncSave = () => {
+                const n = KINDS.filter((k) => cfg.fight.save[k.id]).length;
+                saveInfo.textContent = 'Zapisuj w historii walki z: ' + (n === KINDS.length ? 'wszystkie' : n ? `${n} z ${KINDS.length} typów` : 'żadne');
+            };
+            saveBoxes.addEventListener('change', syncSave);
+            syncSave();
+            pane.append(seg,
+                el('details', { class: 'savebox' }, saveInfo, saveBoxes,
+                    UI.muted('Dotyczy nowych walk. W walce z grupą liczy się najwyższa ranga.')),
+                viewEl,
                 UI.section('Ustawienia'),
                 UI.check('Pokaż ikonkę z boku ekranu', 'fight.sideIcon', { hint: 'Otwiera i zamyka to okno jednym kliknięciem; można ją przeciągnąć', onChange: () => MGA.Shell.refresh() }),
                 UI.check('Pokaż dymek z wynikiem', 'fight.toast', { hint: 'Kliknięcie w dymek otwiera podsumowanie' }),
@@ -553,7 +630,7 @@
             if (seen.includes(id)) return;
             store(LS_SEEN, [id, ...seen].slice(0, 200));
             const F = parseFight(text);
-            show(F, text, true);
+            show(F, text, 'auto');
             const warns = F.anomalies.filter((a) => a.level === 'warn').length;
             if (cfg.fight.autoOpen) MGA.Shell.open('fight');
             if (cfg.fight.toast) {
@@ -572,6 +649,7 @@
                         const t = n.nodeType === 3 ? n.nodeValue : (n.nodeType === 1 ? n.textContent : '');
                         if (t && END_RE.test(t) && !isOurs(n)) {
                             pendingNode = n;
+                            watchBattle(); // zanim gra zamknie okno walki
                             clearTimeout(timer);
                             timer = setTimeout(onFightEnd, 800);
                             return;
@@ -579,6 +657,7 @@
                     }
                 }
             }).observe(document.body, { childList: true, subtree: true });
+            setInterval(() => { if (cfg.modules.fight) watchBattle(); }, 500);
             try { PAGE.MFS = { parse: exportFn(parseFight), summary: exportFn((t) => textSummary(parseFight(t))) }; } catch (e) { /* ignoruj */ }
         };
 
