@@ -78,7 +78,7 @@ input[type=range] { flex: 1; accent-color: #3f7be0; }
 .input, textarea { width: 100%; min-width: 0; padding: 4px 7px; border: 1px solid #4b4f57; border-radius: 6px; background: #1b1d20; color: #eee;
   font: 12px Arial, sans-serif; user-select: text; }
 .input:focus, textarea:focus { outline: none; border-color: #5b9bff; }
-select.input { flex: none; width: 120px; cursor: pointer; }
+select.input { flex: none; width: 150px; cursor: pointer; }
 [hidden] { display: none; }
 textarea { height: 150px; resize: vertical; font: 11px Consolas, monospace; }
 .btns { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; align-items: center; }

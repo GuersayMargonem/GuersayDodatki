@@ -25,17 +25,18 @@
         const groupOf = (relation) => (GROUPS.find((g) => g.relation !== null && g.relation === Number(relation)) || GROUP.other).id;
         const isHostile = (group) => group === 'enemy' || group === 'clanEnemy';
 
-        // Dźwięki bez plików z sieci: [początek w s, częstotliwość, długość w s]
+        // Dźwięki bez plików z sieci. Zasada: wrogowie = ostry, wyjący alarm; swoi = łagodny dzwonek w górę.
+        // Im ważniejsza grupa, tym więcej powtórzeń. Nuta: [początek w s, częstotliwość, długość w s, częstotliwość końcowa]
         const SYNTH = {
             beep: { type: 'sine', gain: 1, notes: [[0, 880, 0.15], [0.18, 1175, 0.15]] },
-            siren: { type: 'square', gain: 0.6, notes: [0, 1, 2, 3, 4, 5].map((i) => [i * 0.15, i % 2 ? 659 : 988, 0.14]) },
-            horn: { type: 'sawtooth', gain: 0.7, notes: [[0, 294, 0.2], [0.27, 294, 0.2], [0.54, 220, 0.35]] },
-            chime: { type: 'sine', gain: 1, notes: [[0, 784, 0.18], [0.12, 1047, 0.18], [0.24, 1319, 0.3]] },
-            duo: { type: 'triangle', gain: 1, notes: [[0, 1047, 0.16], [0.18, 784, 0.22]] },
-            blip: { type: 'triangle', gain: 1, notes: [[0, 1319, 0.12]] },
+            siren: { type: 'sawtooth', gain: 0.8, notes: [0, 1, 2].map((i) => [i * 0.32, 600, 0.28, 1200]) },
+            horn: { type: 'sawtooth', gain: 0.8, notes: [0, 1].map((i) => [i * 0.42, 520, 0.36, 260]) },
+            chime: { type: 'sine', bell: true, gain: 1, notes: [[0, 784, 0.45], [0.16, 988, 0.45], [0.32, 1175, 0.7]] },
+            duo: { type: 'sine', bell: true, gain: 1, notes: [[0, 784, 0.45], [0.18, 1175, 0.7]] },
+            blip: { type: 'sine', bell: true, gain: 1, notes: [[0, 784, 0.7]] },
         };
         const SOUND_NAMES = {
-            default: 'Zwykły', siren: 'Syrena', horn: 'Niski róg', chime: 'Dzwonek', duo: 'Dwa tony', blip: 'Krótki sygnał', none: 'Bez alarmu',
+            default: 'Zwykły', siren: 'Alarm ×3 (w górę)', horn: 'Alarm ×2 (w dół)', chime: 'Dzwonek ×3', duo: 'Dzwonek ×2', blip: 'Dzwonek ×1', none: 'Bez alarmu',
         };
         const soundOf = (group) => {
             if (!cfg.alarm.groupSounds) return 'default';
@@ -56,20 +57,26 @@
             const ctx = getAudioCtx();
             if (!ctx) return;
             if (ctx.state === 'suspended') ctx.resume().catch(() => {});
-            const { type, gain: level, notes } = SYNTH[id];
-            const peak = Math.max(0.0001, cfg.alarm.volume * level);
-            notes.forEach(([off, freq, len]) => {
-                const t = ctx.currentTime + off;
+            const { type, bell, gain: level, notes } = SYNTH[id];
+            const tone = (kind, t, freq, len, peak, endFreq) => {
                 const osc = ctx.createOscillator();
                 const gain = ctx.createGain();
-                osc.type = type;
-                osc.frequency.value = freq;
+                osc.type = kind;
+                osc.frequency.setValueAtTime(freq, t);
+                if (endFreq) osc.frequency.exponentialRampToValueAtTime(endFreq, t + len * 0.85);
                 gain.gain.setValueAtTime(0.0001, t);
-                gain.gain.exponentialRampToValueAtTime(peak, t + 0.015);
+                gain.gain.exponentialRampToValueAtTime(Math.max(0.0001, peak), t + 0.015);
+                if (endFreq) gain.gain.setValueAtTime(Math.max(0.0001, peak), t + len * 0.8); // alarm trzyma głośność, dzwonek wybrzmiewa
                 gain.gain.exponentialRampToValueAtTime(0.0001, t + len);
                 osc.connect(gain).connect(ctx.destination);
                 osc.start(t);
                 osc.stop(t + len + 0.01);
+            };
+            const peak = cfg.alarm.volume * level * (bell ? 0.6 : 1);
+            notes.forEach(([off, freq, len, endFreq]) => {
+                const t = ctx.currentTime + 0.02 + off;
+                tone(type, t, freq, len, peak, endFreq);
+                if (bell) tone('sine', t, freq * 2.76, len * 0.4, peak * 0.3); // metaliczny poblask dzwonka
             });
         };
         const playSound = (id = 'default') => {
@@ -265,6 +272,7 @@
                 el('div', { class: 'row static' }, slider, volVal, UI.button('Test', () => playSound())),
                 UI.section('Dźwięki dla grup'),
                 UI.check('Inny dźwięk dla każdej grupy', 'alarm.groupSounds', { hint: 'O wrogach i wrogach klanu alarm daje znać zawsze, nawet gdy mapa nie była pusta', onChange: syncGroups }),
+                UI.muted('Gra ma też własny dźwięk przy wejściu wroga i przyjaciela. Jeśli słyszysz dwa naraz, wyłącz go w ustawieniach dźwięku gry.'),
                 groupsEl,
             );
         };
