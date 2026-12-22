@@ -11,8 +11,37 @@
     const Alarm = (() => {
         const AUDIO_URL = 'https://notificationsounds.com/storage/sounds/file-sounds-1150-pristine.mp3';
         const CHECK_INTERVAL_MS = 250;
-        // Pole relation gracza w silniku gry: 3 = wróg, 6 = wróg klanowy
-        const ENEMY_RELATIONS = [3, 6];
+        // Grupy graczy według pola relation w silniku gry, od najważniejszej: gdy wejdzie kilku naraz, gra dźwięk pierwszej.
+        // Relacje spoza listy (brak, frakcje) to „pozostali”.
+        const GROUPS = [
+            { id: 'enemy', relation: 3, name: 'Wróg', plural: 'wrogowie', icon: '⚔' },
+            { id: 'clanEnemy', relation: 6, name: 'Wróg klanu', plural: 'wrogowie klanu', icon: '⚔' },
+            { id: 'other', relation: null, name: 'Pozostali gracze', plural: 'pozostali', icon: '👤' },
+            { id: 'ally', relation: 5, name: 'Sojuszniczy klan', plural: 'sojusznicy', icon: '🤝' },
+            { id: 'clan', relation: 4, name: 'Klanowicz', plural: 'klan', icon: '🛡' },
+            { id: 'friend', relation: 2, name: 'Przyjaciel', plural: 'przyjaciele', icon: '🙂' },
+        ];
+        const GROUP = Object.fromEntries(GROUPS.map((g) => [g.id, g]));
+        const groupOf = (relation) => (GROUPS.find((g) => g.relation !== null && g.relation === Number(relation)) || GROUP.other).id;
+        const isHostile = (group) => group === 'enemy' || group === 'clanEnemy';
+
+        // Dźwięki bez plików z sieci: [początek w s, częstotliwość, długość w s]
+        const SYNTH = {
+            beep: { type: 'sine', gain: 1, notes: [[0, 880, 0.15], [0.18, 1175, 0.15]] },
+            siren: { type: 'square', gain: 0.6, notes: [0, 1, 2, 3, 4, 5].map((i) => [i * 0.15, i % 2 ? 659 : 988, 0.14]) },
+            horn: { type: 'sawtooth', gain: 0.7, notes: [[0, 294, 0.2], [0.27, 294, 0.2], [0.54, 220, 0.35]] },
+            chime: { type: 'sine', gain: 1, notes: [[0, 784, 0.18], [0.12, 1047, 0.18], [0.24, 1319, 0.3]] },
+            duo: { type: 'triangle', gain: 1, notes: [[0, 1047, 0.16], [0.18, 784, 0.22]] },
+            blip: { type: 'triangle', gain: 1, notes: [[0, 1319, 0.12]] },
+        };
+        const SOUND_NAMES = {
+            default: 'Zwykły', siren: 'Syrena', horn: 'Niski róg', chime: 'Dzwonek', duo: 'Dwa tony', blip: 'Krótki sygnał', none: 'Bez alarmu',
+        };
+        const soundOf = (group) => {
+            if (!cfg.alarm.groupSounds) return 'default';
+            const s = cfg.alarm.groups[group];
+            return SOUND_NAMES[s] ? s : 'default';
+        };
         const sound = new Audio(AUDIO_URL);
         sound.preload = 'auto';
         let audioFileOk = true;
@@ -23,59 +52,39 @@
             if (!audioCtx) { const Ctx = window.AudioContext || window.webkitAudioContext; if (Ctx) audioCtx = new Ctx(); }
             return audioCtx;
         };
-        const beep = () => {
-            const ctx = getAudioCtx();
-            if (!ctx) return;
-            const t = ctx.currentTime;
-            [[0, 880], [0.18, 1175]].forEach(([off, freq]) => {
-                const osc = ctx.createOscillator();
-                const gain = ctx.createGain();
-                osc.type = 'sine';
-                osc.frequency.value = freq;
-                gain.gain.setValueAtTime(0.0001, t + off);
-                gain.gain.exponentialRampToValueAtTime(Math.max(0.0001, cfg.alarm.volume), t + off + 0.02);
-                gain.gain.exponentialRampToValueAtTime(0.0001, t + off + 0.15);
-                osc.connect(gain).connect(ctx.destination);
-                osc.start(t + off);
-                osc.stop(t + off + 0.16);
-            });
-        };
-        const playSound = () => {
-            if (cfg.alarm.volume <= 0) return;
-            if (audioFileOk) {
-                sound.volume = cfg.alarm.volume;
-                sound.currentTime = 0;
-                sound.play().catch(() => beep());
-            } else beep();
-        };
-
-        // Dźwięk wroga: szybka syrena, wyraźnie inna niż zwykły alarm (bez pliku z sieci)
-        const playEnemySound = () => {
-            if (cfg.alarm.volume <= 0) return;
+        const synth = (id) => {
             const ctx = getAudioCtx();
             if (!ctx) return;
             if (ctx.state === 'suspended') ctx.resume().catch(() => {});
-            const t = ctx.currentTime;
-            [988, 659, 988, 659, 988, 659].forEach((freq, i) => {
+            const { type, gain: level, notes } = SYNTH[id];
+            const peak = Math.max(0.0001, cfg.alarm.volume * level);
+            notes.forEach(([off, freq, len]) => {
+                const t = ctx.currentTime + off;
                 const osc = ctx.createOscillator();
                 const gain = ctx.createGain();
-                const off = t + i * 0.15;
-                osc.type = 'square';
+                osc.type = type;
                 osc.frequency.value = freq;
-                gain.gain.setValueAtTime(0.0001, off);
-                gain.gain.exponentialRampToValueAtTime(Math.max(0.0001, cfg.alarm.volume * 0.6), off + 0.01);
-                gain.gain.setValueAtTime(Math.max(0.0001, cfg.alarm.volume * 0.6), off + 0.11);
-                gain.gain.exponentialRampToValueAtTime(0.0001, off + 0.14);
+                gain.gain.setValueAtTime(0.0001, t);
+                gain.gain.exponentialRampToValueAtTime(peak, t + 0.015);
+                gain.gain.exponentialRampToValueAtTime(0.0001, t + len);
                 osc.connect(gain).connect(ctx.destination);
-                osc.start(off);
-                osc.stop(off + 0.15);
+                osc.start(t);
+                osc.stop(t + len + 0.01);
             });
         };
-        const playFor = (kind) => (kind === 'enemy' ? playEnemySound() : playSound());
+        const playSound = (id = 'default') => {
+            if (cfg.alarm.volume <= 0 || id === 'none') return;
+            if (id !== 'default') synth(id);
+            else if (audioFileOk) {
+                sound.volume = cfg.alarm.volume;
+                sound.currentTime = 0;
+                sound.play().catch(() => synth('beep'));
+            } else synth('beep');
+        };
 
         // Przeglądarka gra dźwięk dopiero po interakcji użytkownika
         let userInteracted = false;
-        let pendingAlert = null; // null | 'player' | 'enemy'
+        let pendingAlert = null; // grupa, której dźwięk czeka na pierwsze kliknięcie
         const UNLOCK = ['pointerdown', 'keydown'];
         const unlockAudio = () => {
             if (userInteracted) return;
@@ -83,7 +92,7 @@
             const ctx = getAudioCtx();
             if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
             UNLOCK.forEach((ev) => document.removeEventListener(ev, unlockAudio, true));
-            if (pendingAlert && cfg.modules.alarm && cfg.alarm.sound) playFor(pendingAlert);
+            if (pendingAlert && cfg.modules.alarm && cfg.alarm.sound) playSound(soundOf(pendingAlert));
             pendingAlert = null;
         };
         UNLOCK.forEach((ev) => document.addEventListener(ev, unlockAudio, true));
@@ -109,9 +118,9 @@
         document.addEventListener('visibilitychange', () => { if (!document.hidden) stopTitleFlash(); });
 
         // Śledzenie graczy po ID (silnik gry, zapasowo okno "Gracze na mapie")
-        let knownIds = new Set();
-        let knownEnemies = new Set();
+        let known = new Map(); // id → grupa
         let count = null;
+        let summary = '';
         const listeners = [];
         const getDomIds = () => {
             const list = document.querySelector('.who-is-here .player-list');
@@ -129,51 +138,52 @@
             } catch (e) { return null; }
         };
 
-        // Mapa id → nick wrogów na mapie (tylko z silnika gry; okno "Gracze na mapie" jest zapasem bez relacji)
-        const getEnemies = () => {
-            const enemies = new Map();
-            try {
-                const list = PAGE.Engine.others.check();
-                for (const id of Object.keys(list)) {
-                    const d = (list[id] && list[id].d) || {};
-                    if (ENEMY_RELATIONS.includes(Number(d.relation))) enemies.set(id, String(d.nick || 'wróg'));
-                }
-            } catch (e) { /* silnik jeszcze niegotowy */ }
-            return enemies;
+        const getPlayer = (id) => {
+            try { return PAGE.Engine.others.check()[id].d || {}; } catch (e) { return {}; } // okno "Gracze na mapie" nie zna relacji
         };
 
-        const enemyAlarm = (nicks) => {
-            console.log(`%c[Dodatki] Wróg na mapie: ${nicks.join(', ')}`, 'color:#ff6b5b;font-weight:bold');
-            if (cfg.alarm.flashTitle) startTitleFlash(`⚔ Wróg na mapie: ${nicks.join(', ')}!`);
+        const alarm = (group, nicks, n) => {
+            const g = GROUP[group];
+            const text = group === 'other' ? `Gracz na mapie (${n})` : `${g.name} na mapie: ${nicks.join(', ')}`;
+            console.log(`%c[Dodatki] ${text}`, `color:${isHostile(group) ? '#ff6b5b' : '#f1c40f'};font-weight:bold`);
+            if (cfg.alarm.flashTitle) startTitleFlash(`${g.icon} ${text}!`);
             if (!cfg.alarm.sound) return;
-            if (userInteracted) playEnemySound(); else pendingAlert = 'enemy';
+            if (userInteracted) playSound(soundOf(group));
+            else if (!pendingAlert || GROUPS.indexOf(g) < GROUPS.indexOf(GROUP[pendingAlert])) pendingAlert = group;
         };
-        const alarm = (n) => {
-            console.log(`%c[Dodatki] Gracze na mapie: ${n}`, 'color:#f1c40f;font-weight:bold');
-            if (cfg.alarm.flashTitle) startTitleFlash(`👤 Gracz na mapie (${n})!`);
-            if (!cfg.alarm.sound) return;
-            if (userInteracted) playSound(); else pendingAlert = pendingAlert || 'player';
+
+        // Kogo zgłosić: nowi gracze, a wrogowie zawsze (także gdy gra dosłała relację chwilę po wejściu gracza).
+        const pickAlert = (now) => {
+            const byGroup = cfg.alarm.groupSounds;
+            const usual = cfg.alarm.everyNewPlayer || known.size === 0;
+            const fresh = [...now].filter(([id, group]) => {
+                const isNew = !known.has(id);
+                return byGroup && isHostile(group) ? isNew || !isHostile(known.get(id)) : isNew && usual;
+            });
+            if (!byGroup) return fresh.length ? { group: 'other', ids: fresh.map(([id]) => id) } : null;
+            for (const g of GROUPS) {
+                const ids = fresh.filter(([, group]) => group === g.id).map(([id]) => id);
+                if (ids.length && soundOf(g.id) !== 'none') return { group: g.id, ids };
+            }
+            return null;
         };
 
         const check = () => {
             const ids = getEngineIds() || getDomIds();
             if (ids === null) return;
-            const prevCount = count;
-            count = ids.size;
-            const enemies = getEnemies();
+            const now = new Map([...ids].map((id) => [id, groupOf(getPlayer(id).relation)]));
+            count = now.size;
             // Wyłączony dodatek dalej śledzi graczy (bez alarmu), żeby po włączeniu nie wył o tych, którzy już stoją.
             if (cfg.modules.alarm) {
-                const shouldAlert = cfg.alarm.everyNewPlayer
-                    ? [...ids].some((id) => !knownIds.has(id))
-                    : knownIds.size === 0 && count > 0;
-                const newEnemies = cfg.alarm.enemySound ? [...enemies.keys()].filter((id) => !knownEnemies.has(id)) : [];
-                if (newEnemies.length) enemyAlarm(newEnemies.map((id) => enemies.get(id)));
-                else if (shouldAlert) alarm(count);
+                const a = pickAlert(now);
+                if (a) alarm(a.group, a.ids.map((id) => String(getPlayer(id).nick || '?')), count);
             }
             if (count === 0) { pendingAlert = null; stopTitleFlash(); }
-            knownIds = ids;
-            knownEnemies = new Set(enemies.keys());
-            if (count !== prevCount) listeners.forEach((fn) => fn(count));
+            known = now;
+            const parts = GROUPS.map((g) => [g.plural, [...now.values()].filter((x) => x === g.id).length]).filter(([, n]) => n);
+            const text = parts.map(([name, n]) => `${name}: ${n}`).join(' · ');
+            const key = `${count}|${text}`;
+            if (key !== summary) { summary = key; listeners.forEach((fn) => fn(count, text)); }
         };
 
         // Natychmiastowy wyzwalacz: zmiana okna "Gracze na mapie"
@@ -228,20 +238,34 @@
                 volVal.textContent = `${Math.round(cfg.alarm.volume * 100)}%`;
             });
             slider.addEventListener('change', () => { save(); playSound(); });
-            const setCount = (n) => { countEl.textContent = n === null ? '–' : String(n); countEl.classList.toggle('on', n > 0); };
+            const whoEl = UI.muted();
+            const setCount = (n, text = '') => { whoEl.textContent = text; countEl.textContent = n === null ? '–' : String(n); countEl.classList.toggle('on', n > 0); };
             listeners.push(setCount);
             setCount(count);
 
+            const groupsEl = el('div', {}, GROUPS.map((g) => {
+                const select = el('select', { class: 'input', 'aria-label': `Dźwięk: ${g.name}` },
+                    Object.entries(SOUND_NAMES).map(([id, name]) => el('option', { value: id, text: name })));
+                select.value = SOUND_NAMES[cfg.alarm.groups[g.id]] ? cfg.alarm.groups[g.id] : 'default';
+                select.addEventListener('change', () => { cfg.alarm.groups[g.id] = select.value; save(); playSound(select.value); });
+                return el('div', { class: 'row static' }, el('span', { class: 'lbl', text: g.name }), select,
+                    UI.button('▶', () => playSound(select.value), { kind: 'grey', title: `Posłuchaj: ${g.name}` }));
+            }));
+            const syncGroups = () => { groupsEl.hidden = !cfg.alarm.groupSounds; };
+            syncGroups();
+
             pane.append(
                 el('div', { class: 'row static' }, el('span', { class: 'lbl', text: 'Inni gracze na Twojej mapie' }), countEl),
+                whoEl,
                 UI.section('Powiadomienie'),
                 UI.check('Dźwięk', 'alarm.sound'),
                 UI.check('Przy każdym nowym graczu', 'alarm.everyNewPlayer', { hint: 'Wyłączone: tylko gdy mapa była pusta' }),
-                UI.check('Inny dźwięk przy wrogu', 'alarm.enemySound', { hint: 'Wróg lub wróg klanowy. Gra zawsze, gdy wejdzie, nawet jeśli mapa nie była pusta' }),
                 UI.check('Migaj tytułem karty', 'alarm.flashTitle', { hint: 'Gdy grasz w innej karcie lub oknie', onChange: (v) => { if (!v) stopTitleFlash(); } }),
                 UI.section('Głośność'),
-                el('div', { class: 'row static' }, slider, volVal),
-                UI.buttons(UI.button('Test: gracz', playSound), UI.button('Test: wróg', playEnemySound, { kind: 'red' })),
+                el('div', { class: 'row static' }, slider, volVal, UI.button('Test', () => playSound())),
+                UI.section('Dźwięki dla grup'),
+                UI.check('Inny dźwięk dla każdej grupy', 'alarm.groupSounds', { hint: 'O wrogach i wrogach klanu alarm daje znać zawsze, nawet gdy mapa nie była pusta', onChange: syncGroups }),
+                groupsEl,
             );
         };
 

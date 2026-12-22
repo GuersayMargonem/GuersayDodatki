@@ -7,7 +7,7 @@
 
     const PAGE = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
     const exportFn = (fn) => (typeof exportFunction === 'function' ? exportFunction(fn, PAGE) : fn);
-    const VERSION = '4.1.5'; // ustawia release.js
+    const VERSION = '4.1.6'; // ustawia release.js
     const WORLD = location.hostname.split('.')[0];
 
     // =====================================================================
@@ -16,7 +16,8 @@
     const STORE_KEY = 'mga.config';
     const DEFAULTS = {
         modules: { alarm: true, e2: true, fight: true },
-        alarm: { sound: true, volume: 0.2, everyNewPlayer: true, flashTitle: true, enemySound: false },
+        alarm: { sound: true, volume: 0.2, everyNewPlayer: true, flashTitle: true, groupSounds: false,
+            groups: { enemy: 'siren', clanEnemy: 'horn', friend: 'chime', clan: 'duo', ally: 'blip', other: 'default' } },
         e2: { webhook: '', e2: true, heroes: false, onColor: true, onTimers: true, onMap: true, onClan: true },
         fight: { toast: true, autoOpen: false },
         update: { auto: true },
@@ -40,6 +41,8 @@
     const cfg = merge(DEFAULTS, stored);
     // 4.0.1: położenie liczone od obszaru gry (.interface-layer) – stare zapisane położenie byłoby przesunięte
     if ((stored.ui && stored.ui.panel && stored.ui.panel.rev || 0) < 4) Object.assign(cfg.ui.panel, { placed: false, dx: 0, dy: 0, rev: 4 });
+    // 4.1.6: „Inny dźwięk przy wrogu” zastąpiły osobne dźwięki dla grup graczy
+    if (stored.alarm && stored.alarm.enemySound && stored.alarm.groupSounds === undefined) cfg.alarm.groupSounds = true;
     let saveTimer = null;
     const save = () => { clearTimeout(saveTimer); saveTimer = setTimeout(() => GM_setValue(STORE_KEY, cfg), 150); };
 
