@@ -263,10 +263,39 @@
             });
         };
 
-        const reset = () => { state.clear(); mapSeen = new Set(); chatWasPresent = false; };
+        // ---- Źródło 4: wrogowie na Twojej mapie (pole relation w silniku gry: 3 = wróg, 6 = wróg klanu) ----
+        const ENEMY_REPEAT_MS = 10 * 60 * 1000;
+        const ENEMY_KINDS = { 3: { opt: 'onEnemy', name: 'Wróg' }, 6: { opt: 'onClanEnemy', name: 'Wróg klanu' } };
+        const mdEsc = (s) => String(s).replace(/[\\*_~`|>[\]]/g, '\\$&');
+        let enemiesSeen = new Set();
+        const checkEnemies = () => {
+            let list;
+            try { list = PAGE.Engine.others.check(); } catch (e) { return; }
+            if (!list || typeof list !== 'object') return;
+            const nowSeen = new Set();
+            const lines = [];
+            Object.keys(list).forEach((id) => {
+                const d = (list[id] && list[id].d) || {};
+                const kind = ENEMY_KINDS[Number(d.relation)];
+                if (!kind) return;
+                nowSeen.add(id);
+                if (enemiesSeen.has(id) || !C[kind.opt] || alreadySent(`enemy|${WORLD}|${id}`, ENEMY_REPEAT_MS)) return;
+                const lvl = d.lvl ? ` (${d.lvl}${d.prof || ''})` : '';
+                const coords = Number.isFinite(+d.x) && Number.isFinite(+d.y) ? ` (${d.x}, ${d.y})` : '';
+                lines.push(`⚔️ **${kind.name}: ${mdEsc(norm(d.nick) || '?')}${lvl}** — ${currentMapName() || '?'}${coords}. Świat ${WORLD}`);
+            });
+            enemiesSeen = nowSeen;
+            if (!lines.length) return;
+            // kilku naraz = jedna wiadomość, żeby nie trafić na limit Discorda
+            const text = lines.slice(0, 15).join('\n') + (lines.length > 15 ? `\n…i jeszcze ${lines.length - 15}` : '');
+            console.log('[E2→Discord]', text);
+            send(text);
+        };
+
+        const reset = () => { state.clear(); mapSeen = new Set(); enemiesSeen = new Set(); chatWasPresent = false; };
         const tick = () => {
-            if (!cfg.modules.e2) { if (state.size || chatWasPresent) reset(); return; }
-            for (const step of [checkTimers, checkMap, checkClanChat]) {
+            if (!cfg.modules.e2) { if (state.size || chatWasPresent || enemiesSeen.size) reset(); return; }
+            for (const step of [checkTimers, checkMap, checkClanChat, checkEnemies]) {
                 try { step(); } catch (e) { console.warn('[E2→Discord]', step.name, e); }
             }
         };
@@ -324,7 +353,7 @@
                     send(`✅ Test powiadomień E2 z Margonem (świat ${WORLD}) – działa!`);
                 })),
                 statusEl,
-                UI.section('Kogo pilnować'),
+                UI.section('Elity i herosi'),
                 el('div', { style: 'display:flex; gap:12px' },
                     el('div', { style: 'flex:1' }, UI.check('Elity II', 'e2.e2')),
                     el('div', { style: 'flex:1' }, UI.check('Herosi', 'e2.heroes'))),
@@ -333,6 +362,11 @@
                 UI.check('Timer doszedł do zera', 'e2.onTimers'),
                 UI.check('Stoi na mojej mapie', 'e2.onMap'),
                 UI.check('Zgłoszenia klanu', 'e2.onClan', { hint: 'Czat Lootloga, nie starsze niż 10 min' }),
+                UI.section('Wrogowie na mojej mapie'),
+                el('div', { style: 'display:flex; gap:12px' },
+                    el('div', { style: 'flex:1' }, UI.check('Wrogowie', 'e2.onEnemy')),
+                    el('div', { style: 'flex:1' }, UI.check('Wrogowie klanu', 'e2.onClanEnemy'))),
+                UI.muted('Wysyła nick, poziom, mapę i współrzędne. O tej samej osobie najwyżej raz na 10 minut.'),
                 UI.section('Timery'),
                 sourcesEl,
                 listEl,

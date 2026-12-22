@@ -18,10 +18,10 @@ window.Engine = { others: { check: () => players, updateData() {}, removeOne() {
 <script>
 // Wczytuje pliki z @require w kolejności z nagłówka, ale z tego folderu zamiast z sieci.
 (async () => {
-  const main = await (await fetch('/panel.user.js')).text();
+  const main = await (await fetch('/panel.user.js', { cache: 'no-store' })).text();
   const files = [...main.matchAll(/^\/\/ @require\s+\S+?@[^/]+\/(\S+)/gm)].map(m => '/' + m[1]);
   for (const src of [...files, '/panel.user.js']) await new Promise((ok, no) => {
-    const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = no; document.body.append(s);
+    const s = document.createElement('script'); s.src = src + '?t=' + Date.now(); s.onload = ok; s.onerror = no; document.body.append(s);
   });
 })();
 </script>

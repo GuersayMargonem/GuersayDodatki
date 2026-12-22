@@ -18,7 +18,7 @@ Alarm obecności, powiadomienia Discord i podsumowanie walk w jednym panelu.
 | `src/core.js` | ustawienia i funkcje pomocnicze |
 | `src/ui.js` | wygląd, ikony, wspólne kontrolki |
 | `src/alarm.js` | alarm obecności |
-| `src/e2.js` | Powiadomienia Discord (E2 i herosi) |
+| `src/e2.js` | Powiadomienia Discord (E2, herosi, wrogowie) |
 | `src/fight.js` | podsumowanie walk |
 | `src/update.js` | sprawdzanie aktualizacji |
 | `src/shell.js` | okno panelu |

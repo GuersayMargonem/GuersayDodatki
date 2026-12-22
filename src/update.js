@@ -32,8 +32,8 @@
 
         const showButton = () => { if (mainBtn) mainBtn.textContent = latest ? `Zaktualizuj do ${latest}` : 'Sprawdź aktualizacje'; };
 
-        // manual: kliknięcie przycisku; atStart: wejście do gry (wtedy dymek pokazuje się zawsze)
-        async function check({ manual = false, atStart = false } = {}) {
+        // manual: kliknięcie przycisku. Dymek pokazuje się tylko, gdy automatyczne sprawdzenie znajdzie nowszą wersję.
+        async function check({ manual = false } = {}) {
             if (manual) statusEl.set('Sprawdzam…');
             try {
                 const r = await fetch(URL_MAIN, { cache: 'no-cache', credentials: 'omit' });
@@ -50,8 +50,6 @@
                 if (manual) return;
                 if (latest && latest !== before) {
                     MGA.Shell.toast([el('b', { text: `Panel dodatków: na GitHubie jest ${latest}` }), ` (masz ${VERSION}). Kliknij, aby zaktualizować.`], () => { MGA.Shell.open('set'); install(); });
-                } else if (atStart) {
-                    MGA.Shell.toast([el('b', { text: `Panel dodatków ${VERSION}` }), ' – ', el('span', { class: 'ok', text: 'masz najnowszą wersję' }), ` (GitHub: ${m[1]})`], () => MGA.Shell.open('set'));
                 }
             } catch (e) {
                 console.warn('[Panel dodatków by GuerSay] nie udało się sprawdzić aktualizacji:', e);
@@ -71,10 +69,10 @@
             );
         };
 
-        const auto = (atStart) => { if (cfg.update.auto && !latest) check({ atStart }); };
+        const auto = () => { if (cfg.update.auto && !latest) check(); };
         return {
             buildTab, check,
-            start: () => { setTimeout(() => auto(true), FIRST_CHECK_MS); setInterval(() => auto(false), REPEAT_MS); },
+            start: () => { setTimeout(auto, FIRST_CHECK_MS); setInterval(auto, REPEAT_MS); },
             onChange: (fn) => listeners.push(fn),
         };
     })();
