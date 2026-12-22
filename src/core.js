@@ -7,7 +7,7 @@
 
     const PAGE = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
     const exportFn = (fn) => (typeof exportFunction === 'function' ? exportFunction(fn, PAGE) : fn);
-    const VERSION = '4.1.3'; // ustawia release.js
+    const VERSION = '4.1.4'; // ustawia release.js
     const WORLD = location.hostname.split('.')[0];
 
     // =====================================================================
@@ -16,7 +16,7 @@
     const STORE_KEY = 'mga.config';
     const DEFAULTS = {
         modules: { alarm: true, e2: true, fight: true },
-        alarm: { sound: true, volume: 0.2, everyNewPlayer: true, flashTitle: true },
+        alarm: { sound: true, volume: 0.2, everyNewPlayer: true, flashTitle: true, enemySound: false },
         e2: { webhook: '', e2: true, heroes: false, onColor: true, onTimers: true, onMap: true, onClan: true },
         fight: { toast: true, autoOpen: false },
         update: { auto: true },

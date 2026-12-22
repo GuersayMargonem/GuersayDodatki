@@ -11,6 +11,8 @@
     const Alarm = (() => {
         const AUDIO_URL = 'https://notificationsounds.com/storage/sounds/file-sounds-1150-pristine.mp3';
         const CHECK_INTERVAL_MS = 250;
+        // Pole relation gracza w silniku gry: 3 = wróg, 6 = wróg klanowy
+        const ENEMY_RELATIONS = [3, 6];
         const sound = new Audio(AUDIO_URL);
         sound.preload = 'auto';
         let audioFileOk = true;
@@ -47,9 +49,33 @@
             } else beep();
         };
 
+        // Dźwięk wroga: szybka syrena, wyraźnie inna niż zwykły alarm (bez pliku z sieci)
+        const playEnemySound = () => {
+            if (cfg.alarm.volume <= 0) return;
+            const ctx = getAudioCtx();
+            if (!ctx) return;
+            if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+            const t = ctx.currentTime;
+            [988, 659, 988, 659, 988, 659].forEach((freq, i) => {
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                const off = t + i * 0.15;
+                osc.type = 'square';
+                osc.frequency.value = freq;
+                gain.gain.setValueAtTime(0.0001, off);
+                gain.gain.exponentialRampToValueAtTime(Math.max(0.0001, cfg.alarm.volume * 0.6), off + 0.01);
+                gain.gain.setValueAtTime(Math.max(0.0001, cfg.alarm.volume * 0.6), off + 0.11);
+                gain.gain.exponentialRampToValueAtTime(0.0001, off + 0.14);
+                osc.connect(gain).connect(ctx.destination);
+                osc.start(off);
+                osc.stop(off + 0.15);
+            });
+        };
+        const playFor = (kind) => (kind === 'enemy' ? playEnemySound() : playSound());
+
         // Przeglądarka gra dźwięk dopiero po interakcji użytkownika
         let userInteracted = false;
-        let pendingAlert = false;
+        let pendingAlert = null; // null | 'player' | 'enemy'
         const UNLOCK = ['pointerdown', 'keydown'];
         const unlockAudio = () => {
             if (userInteracted) return;
@@ -57,19 +83,21 @@
             const ctx = getAudioCtx();
             if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
             UNLOCK.forEach((ev) => document.removeEventListener(ev, unlockAudio, true));
-            if (pendingAlert && cfg.modules.alarm && cfg.alarm.sound) playSound();
-            pendingAlert = false;
+            if (pendingAlert && cfg.modules.alarm && cfg.alarm.sound) playFor(pendingAlert);
+            pendingAlert = null;
         };
         UNLOCK.forEach((ev) => document.addEventListener(ev, unlockAudio, true));
 
         // Miganie tytułu karty
         let flashTimer = null;
         let savedTitle = '';
+        let flashText = '';
         const startTitleFlash = (text) => {
+            flashText = text;
             if (flashTimer || (!document.hidden && document.hasFocus())) return;
             savedTitle = document.title;
             let on = false;
-            flashTimer = setInterval(() => { on = !on; document.title = on ? `👤 ${text}` : savedTitle; }, 1000);
+            flashTimer = setInterval(() => { on = !on; document.title = on ? flashText : savedTitle; }, 1000);
         };
         const stopTitleFlash = () => {
             if (!flashTimer) return;
@@ -82,6 +110,7 @@
 
         // Śledzenie graczy po ID (silnik gry, zapasowo okno "Gracze na mapie")
         let knownIds = new Set();
+        let knownEnemies = new Set();
         let count = null;
         const listeners = [];
         const getDomIds = () => {
@@ -100,11 +129,30 @@
             } catch (e) { return null; }
         };
 
+        // Mapa id → nick wrogów na mapie (tylko z silnika gry; okno "Gracze na mapie" jest zapasem bez relacji)
+        const getEnemies = () => {
+            const enemies = new Map();
+            try {
+                const list = PAGE.Engine.others.check();
+                for (const id of Object.keys(list)) {
+                    const d = (list[id] && list[id].d) || {};
+                    if (ENEMY_RELATIONS.includes(Number(d.relation))) enemies.set(id, String(d.nick || 'wróg'));
+                }
+            } catch (e) { /* silnik jeszcze niegotowy */ }
+            return enemies;
+        };
+
+        const enemyAlarm = (nicks) => {
+            console.log(`%c[Dodatki] Wróg na mapie: ${nicks.join(', ')}`, 'color:#ff6b5b;font-weight:bold');
+            if (cfg.alarm.flashTitle) startTitleFlash(`⚔ Wróg na mapie: ${nicks.join(', ')}!`);
+            if (!cfg.alarm.sound) return;
+            if (userInteracted) playEnemySound(); else pendingAlert = 'enemy';
+        };
         const alarm = (n) => {
             console.log(`%c[Dodatki] Gracze na mapie: ${n}`, 'color:#f1c40f;font-weight:bold');
-            if (cfg.alarm.flashTitle) startTitleFlash(`Gracz na mapie (${n})!`);
+            if (cfg.alarm.flashTitle) startTitleFlash(`👤 Gracz na mapie (${n})!`);
             if (!cfg.alarm.sound) return;
-            if (userInteracted) playSound(); else pendingAlert = true;
+            if (userInteracted) playSound(); else pendingAlert = pendingAlert || 'player';
         };
 
         const check = () => {
@@ -112,15 +160,19 @@
             if (ids === null) return;
             const prevCount = count;
             count = ids.size;
+            const enemies = getEnemies();
             // Wyłączony dodatek dalej śledzi graczy (bez alarmu), żeby po włączeniu nie wył o tych, którzy już stoją.
             if (cfg.modules.alarm) {
                 const shouldAlert = cfg.alarm.everyNewPlayer
                     ? [...ids].some((id) => !knownIds.has(id))
                     : knownIds.size === 0 && count > 0;
-                if (shouldAlert) alarm(count);
+                const newEnemies = cfg.alarm.enemySound ? [...enemies.keys()].filter((id) => !knownEnemies.has(id)) : [];
+                if (newEnemies.length) enemyAlarm(newEnemies.map((id) => enemies.get(id)));
+                else if (shouldAlert) alarm(count);
             }
-            if (count === 0) { pendingAlert = false; stopTitleFlash(); }
+            if (count === 0) { pendingAlert = null; stopTitleFlash(); }
             knownIds = ids;
+            knownEnemies = new Set(enemies.keys());
             if (count !== prevCount) listeners.forEach((fn) => fn(count));
         };
 
@@ -185,9 +237,11 @@
                 UI.section('Powiadomienie'),
                 UI.check('Dźwięk', 'alarm.sound'),
                 UI.check('Przy każdym nowym graczu', 'alarm.everyNewPlayer', { hint: 'Wyłączone: tylko gdy mapa była pusta' }),
+                UI.check('Inny dźwięk przy wrogu', 'alarm.enemySound', { hint: 'Wróg lub wróg klanowy. Gra zawsze, gdy wejdzie, nawet jeśli mapa nie była pusta' }),
                 UI.check('Migaj tytułem karty', 'alarm.flashTitle', { hint: 'Gdy grasz w innej karcie lub oknie', onChange: (v) => { if (!v) stopTitleFlash(); } }),
                 UI.section('Głośność'),
-                el('div', { class: 'row static' }, slider, volVal, UI.button('Test', playSound)),
+                el('div', { class: 'row static' }, slider, volVal),
+                UI.buttons(UI.button('Test: gracz', playSound), UI.button('Test: wróg', playEnemySound, { kind: 'red' })),
             );
         };
 
@@ -195,7 +249,7 @@
             start, buildTab, playSound,
             getCount: () => count,
             onCount: (fn) => listeners.push(fn),
-            disable: () => { pendingAlert = false; stopTitleFlash(); },
+            disable: () => { pendingAlert = null; stopTitleFlash(); },
             status: () => `Gracze na mapie: ${count === null ? '–' : count}`,
         };
     })();
