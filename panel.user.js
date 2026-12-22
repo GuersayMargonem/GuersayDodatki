@@ -3,7 +3,7 @@
 // @name:pl      Margonem NI – Panel dodatków by GuerSay
 // @name:en      Margonem NI – Panel dodatków by GuerSay
 // @namespace    margonem-pakiet-dodatkow
-// @version      4.1.7
+// @version      4.1.8
 // @description  Alarm obecności, powiadomienia Discord i podsumowanie walk w jednym oknie. Wszystko w jednym panelu z ikonami.
 // @author       GuerSay
 // @match        https://*.margonem.pl/*
@@ -24,13 +24,13 @@
 // @noframes
 // @updateURL    https://raw.githubusercontent.com/GuersayMargonem/GuersayDodatki/main/panel.user.js
 // @downloadURL  https://raw.githubusercontent.com/GuersayMargonem/GuersayDodatki/main/panel.user.js
-// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.7/src/core.js
-// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.7/src/ui.js
-// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.7/src/alarm.js
-// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.7/src/e2.js
-// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.7/src/fight.js
-// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.7/src/update.js
-// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.7/src/shell.js
+// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.8/src/core.js
+// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.8/src/ui.js
+// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.8/src/alarm.js
+// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.8/src/e2.js
+// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.8/src/fight.js
+// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.8/src/update.js
+// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.8/src/shell.js
 // ==/UserScript==
 
 /*

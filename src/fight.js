@@ -534,7 +534,8 @@
                 }
             });
             pane.append(seg, viewEl,
-                UI.section('Po każdej walce'),
+                UI.section('Ustawienia'),
+                UI.check('Pokaż ikonkę z boku ekranu', 'fight.sideIcon', { hint: 'Otwiera i zamyka to okno jednym kliknięciem; można ją przeciągnąć', onChange: () => MGA.Shell.refresh() }),
                 UI.check('Pokaż dymek z wynikiem', 'fight.toast', { hint: 'Kliknięcie w dymek otwiera podsumowanie' }),
                 UI.check('Od razu otwórz to okno', 'fight.autoOpen'));
             render();

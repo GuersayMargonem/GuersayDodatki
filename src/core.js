@@ -7,7 +7,7 @@
 
     const PAGE = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
     const exportFn = (fn) => (typeof exportFunction === 'function' ? exportFunction(fn, PAGE) : fn);
-    const VERSION = '4.1.7'; // ustawia release.js
+    const VERSION = '4.1.8'; // ustawia release.js
     const WORLD = location.hostname.split('.')[0];
 
     // =====================================================================
@@ -19,12 +19,13 @@
         alarm: { sound: true, volume: 0.2, everyNewPlayer: true, flashTitle: true, groupSounds: false,
             groups: { enemy: 'siren', clanEnemy: 'horn', friend: 'chime', clan: 'duo', ally: 'blip', other: 'default' } },
         e2: { webhook: '', e2: true, heroes: false, onColor: true, onTimers: true, onMap: true, onClan: true },
-        fight: { toast: true, autoOpen: false },
+        fight: { toast: true, autoOpen: false, sideIcon: true },
         update: { auto: true },
         ui: {
             tab: 'fight',
             fightView: 'last',
             panel: { dx: 0, dy: 0, placed: false, locked: true, collapsed: false, rev: 4 },
+            side: { dx: 0, dy: 0, placed: false },
         },
         migrated: false,
     };

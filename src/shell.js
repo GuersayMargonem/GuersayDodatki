@@ -23,9 +23,12 @@
 
     const Shell = (() => {
         const P = cfg.ui.panel;
+        const SIDE = cfg.ui.side;
+        const SIDE_W = 36;
         let layer, panel, body, lockBtn, colBtn, toastEl, toastTimer, oldWarn, alarmCnt;
         const icons = {}, panes = {}, inners = {}, offNotes = {}, homeStatus = {}, switches = { fight: [], alarm: [], e2: [] };
         let isOpen = false;
+        let side = null, sideCollapse = false; // sideCollapse: panel był zwinięty, więc po zamknięciu ikonką ma się znów zwinąć
 
         // ---- włącznik dodatku (ten sam w zakładce dodatku i w zakładce "Dodatki") ----
         function setModule(id, on) {
@@ -93,12 +96,65 @@
                     revealed = true;
                     place();
                     panel.style.visibility = '';
+                    side.style.visibility = '';
                 }
             } else if (key !== lastKey) place();
             lastKey = key;
         }
+        // Boczna ikonka walk: domyślnie na marginesie po prawej stronie gry, a gdy go brak – przy prawej krawędzi gry (po lewej otwiera się panel).
+        function placeSide() {
+            if (!side) return;
+            const g = gameRect();
+            const mid = g.top + (g.bottom - g.top) / 2 - SIDE_W / 2;
+            const p = SIDE.placed ? { x: g.left + SIDE.dx, y: g.top + SIDE.dy }
+                : { x: window.innerWidth - g.right >= SIDE_W + 12 ? g.right + 6 : Math.min(g.right, window.innerWidth) - SIDE_W - 6, y: mid };
+            side.style.left = clampN(Math.round(p.x), 0, window.innerWidth - SIDE_W) + 'px';
+            side.style.top = clampN(Math.round(p.y), 0, window.innerHeight - SIDE_W) + 'px';
+        }
+        function toggleFight() {
+            if (isOpen && cfg.ui.tab === 'fight' && !P.collapsed) {
+                close();
+                if (sideCollapse) setCollapsed(true);
+                sideCollapse = false;
+            } else {
+                sideCollapse = P.collapsed;
+                open('fight');
+            }
+        }
+        function buildSide() {
+            side = el('div', { class: 'side', role: 'button', 'data-tip': 'Podsumowanie walk – kliknij, aby otworzyć lub zamknąć; przeciągnij, aby przesunąć', html: ICONS.fight });
+            side.style.visibility = 'hidden';
+            layer.append(side);
+            let drag = null;
+            side.addEventListener('pointerdown', (e) => {
+                if (e.button !== 0) return;
+                const r = side.getBoundingClientRect();
+                drag = { x: e.clientX, y: e.clientY, l: r.left, t: r.top, moved: false };
+                try { side.setPointerCapture(e.pointerId); } catch (err) { /* wskaźnik już puszczony */ }
+                e.preventDefault();
+            });
+            side.addEventListener('pointermove', (e) => {
+                if (!drag) return;
+                const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+                if (!drag.moved && Math.hypot(dx, dy) < 5) return; // drobne drgnięcie ręki to nadal kliknięcie
+                drag.moved = true;
+                const g = gameRect();
+                const x = clampN(drag.l + dx, 0, window.innerWidth - SIDE_W);
+                const y = clampN(drag.t + dy, 0, window.innerHeight - SIDE_W);
+                Object.assign(SIDE, { dx: Math.round(x - g.left), dy: Math.round(y - g.top), placed: true });
+                placeSide();
+            });
+            side.addEventListener('pointerup', () => {
+                if (!drag) return;
+                const { moved } = drag;
+                drag = null;
+                if (moved) save(); else toggleFight();
+            });
+            side.addEventListener('pointercancel', () => { if (drag && drag.moved) save(); drag = null; });
+        }
         function place() {
             if (!panel) return;
+            placeSide();
             const g = gameRect();
             const p = P.placed ? { x: g.left + P.dx, y: g.top + P.dy } : defaultPos();
             // Panel stoi na marginesie z lewej strony gry: rozwinięty rośnie w lewo i mieści się w marginesie,
@@ -160,6 +216,7 @@
                 syncModule(m.id);
             });
             buildSettings(panes.set);
+            buildSide();
 
             colBtn.addEventListener('click', () => setCollapsed(!P.collapsed));
             lockBtn.addEventListener('click', () => setLocked(!P.locked));
@@ -210,7 +267,7 @@
             pane.append(
                 UI.section('Panel'),
                 UI.muted('Kłódka w prawym górnym rogu przypina panel; otwarta pozwala przesunąć go za nagłówek. Strzałki po lewej zwijają panel do samego paska tytułu.'),
-                UI.buttons(UI.button('Domyślne miejsce panelu', () => { P.placed = false; setLocked(true); place(); }, { kind: 'grey' })),
+                UI.buttons(UI.button('Domyślne miejsce panelu i ikonki', () => { P.placed = false; SIDE.placed = false; setLocked(true); place(); }, { kind: 'grey' })),
             );
         }
 
@@ -269,6 +326,8 @@
         // ---- odświeżanie (licznik, stany ikon, statusy) ----
         function refresh() {
             if (!panel) return;
+            side.hidden = !(cfg.modules.fight && cfg.fight.sideIcon);
+            side.classList.toggle('on', isOpen && cfg.ui.tab === 'fight');
             const n = Alarm.getCount();
             const txt = cfg.modules.alarm && n > 0 ? (n > 99 ? '99+' : String(n)) : '';
             if (alarmCnt.textContent !== txt) alarmCnt.textContent = txt;
