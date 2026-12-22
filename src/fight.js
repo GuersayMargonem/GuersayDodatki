@@ -10,7 +10,7 @@
     // =====================================================================
     const Fight = (() => {
         const START_TXT = 'Rozpoczęła się walka';
-        const END_RE = /Zwycięży|remis/i;
+        const END_RE = /Zwycięży|remis|Walka nie wyłoniła|Walka przerwana/i;
         const fmt = (n) => (n == null || isNaN(n)) ? '–' : Math.round(n).toLocaleString('pl-PL');
         const pct = (a, b) => b ? (100 * a / b).toFixed(1) + '%' : '–';
 
@@ -22,14 +22,14 @@
                 crit: 0, supercrit: 0, pierce: 0, pierceBlocked: 0,
                 dodges: 0, blocks: 0, blockedAmt: 0, neutralized: 0,
                 armor: 0, energy: 0, comboMax: 0, wounds: 0, heavy: 0,
-                heal: 0, healCount: 0, rescue: 0, rescueAmt: 0, taken: 0,
+                heal: 0, healCount: 0, steal: 0, rescue: 0, rescueAmt: 0, taken: 0,
                 critTaken: 0, legend: {}, otherMods: {},
-                firstPct: null, lastPct: null, pending: 0, pendingKinds: [], maxHP: null,
+                firstPct: null, lastPct: null, pending: 0, pendingKinds: [], pendingSteps: [], maxHP: null,
             };
         }
         const MODS = [
             [/^\+?Cios bardzo krytyczny/i, 'supercrit'],
-            [/^\+?Cios krytyczny/i, 'crit'],
+            [/^\+?Cios krytyczny(?! broni pomocniczej)/i, 'crit'],
             [/^-Blok przebicia/i, 'pierceBlocked'],
             [/^\+?Przebicie/i, 'pierce'],
             [/^-Unik/i, 'dodge'],
@@ -41,7 +41,9 @@
             [/^\+Zranienie \((\d+)\)/i, 'wound'],
             [/^\+(?:Ciężka|Głęboka) rana/i, 'heavy'],
             [/^\+Kombinacja x(\d+)/i, 'combo'],
-            [/^-Aktywna redukcja niszczenia pancerza/i, 'info'],
+            [/^-Aktywna redukcja niszczenia/i, 'info'],
+            [/^\+Uleczono za (\d+)/i, 'steal'],
+            [/^[+-]?\d+ minut\S* do wyczerpania/i, 'info'],
             [/^Odporność na .+? [+-]\d+%/i, 'info'],
         ];
         const LEGEND = [
@@ -54,7 +56,20 @@
             { key: 'glare', label: 'Oślepienie', side: 'def', re: /oślepi/i },
             { key: 'facade', label: 'Fasada opieki', side: 'def', re: /fasad\S* opieki/i },
             { key: 'cleanse', label: 'Płomienne oczyszczenie', side: 'def', re: /płomienn\S* oczyszcz/i },
+            { key: 'retaliation', label: 'Aura odwetu', side: 'def', re: /aura odwetu/i },
+            { key: 'dmgred', label: 'Ochrona fizyczna', side: 'def', re: /aktywna ochrona fizyczna/i },
+            { key: 'frenzy', label: 'Eskalacja szału', side: 'att', re: /eskalacja szału/i },
+            { key: 'pushback', label: 'Odepchnięcie', side: 'att', re: /odepchnięcie/i },
             { key: 'lastheal', label: 'Ostatni ratunek', side: 'def', re: /ostatni\S* ratun/i },
+        ];
+        // Opisy umiejętności i efektów, które niczego nie zmieniają w liczeniu (teksty ze słownika gry).
+        const KNOWN = [
+            /wpada w amok|wewnętrzny spokój|został\S* spaczon|spaczenie|zwiększone obrażenia|obniżoną szansę|przygotowuje się do|spowija się|promieniuje|emanuje aurą|wzmacnia|rozszarpuje rany/i,
+            /rzuci?ł\S* (?:tarczę|czar|odporność)|rzuca (?:magiczną|czar)|Czar został rzucony|wezwał\S* (?:grom|burzę)|przyzywa z nieba|podwójny strzał|strzelił\S* w stopę|zdradziecki cios|kulą światłości/i,
+            /obraził\S* .+ na \d+ tur|uzdrowił\S* swoją|uzdrawia |duchowo wspiera|przekazał\S* \d+ many|\d+ (?:punktów )?many|została? skupion/i,
+            /^(?:Aura |Moc ciosu|Odporność na |Niewrażliwość|Wzmocnienie obrażeń|Zwiększenie |Zmniejszenie |Osłabienie |Spowolnienie |Usunięcie |Otwarcie ran|Odnowienie |Zapobiegnięto|Przerwanie ciosu|Bolesny cios)/i,
+            /^(?:Przeszywający krzyk|Deszcz strzał|Lodowa zamieć|Osłona kompana|Rozprasz|Rozproszenie|Zamroczenie|Zatruci przeciwnicy|Brak przeciwników|Uleczono sojuszników|Odzyskano )/i,
+            /^.+ zdobył\S* .+\.?$|użycie przedmiotu specjalnego|^\d+ energii|(?:stracił\S*|Stracono|Przywrócono) -?\d+ energii/i,
         ];
         const LEG = Object.fromEntries(LEGEND.map((l) => [l.key, l]));
         const matchLegend = (line) => LEGEND.find((l) => l.re.test(line)) || null;
@@ -77,7 +92,7 @@
             const F = {
                 lines, sides: [[], []], count: {}, actors: {}, attacks: [], samples: [],
                 anomalies: [], unparsed: [], winners: [], fallen: [], legendHits: [],
-                ended: false, draw: false, started: false,
+                ended: false, draw: false, fled: null, started: false,
             };
             const A = (n) => { n = n.trim(); return F.actors[n] || (F.actors[n] = newActor(n)); };
             const P = (s) => parseFloat(s);
@@ -113,17 +128,21 @@
             const hp = (name, p, amount, idx, kind) => {
                 const a = A(name);
                 a.pending += amount;
-                if (amount) a.pendingKinds.push(kind);
+                if (amount) { a.pendingKinds.push(kind); a.pendingSteps.push(amount); }
                 if (p == null || isNaN(p)) return; // linia bez % HP: zmiana rozliczy się przy następnej
                 if (a.lastPct == null) {
                     a.firstPct = p; a.lastPct = p; a.firstAfterChange = amount !== 0;
-                    a.pending = 0; a.pendingKinds = [];
+                    a.pending = 0; a.pendingKinds = []; a.pendingSteps = [];
                     return;
                 }
                 if (a.pending !== 0 || Math.abs(p - a.lastPct) > 0.005) {
-                    F.samples.push({ name: a.name, from: a.lastPct, to: p, amount: a.pending, idx, kinds: a.pendingKinds.slice() });
+                    F.samples.push({ name: a.name, from: a.lastPct, to: p, amount: a.pending, idx, kinds: a.pendingKinds.slice(), steps: a.pendingSteps.slice() });
                 }
-                a.lastPct = p; a.pending = 0; a.pendingKinds = [];
+                a.lastPct = p; a.pending = 0; a.pendingKinds = []; a.pendingSteps = [];
+            };
+            const healed = (name, p, amount, idx, kind) => {
+                hp(name, p, amount, idx, kind);
+                const T = A(name); T.heal += amount; T.healCount++;
             };
             const applyMod = (att, tgt, m, atk) => {
                 const a = att ? A(att) : null, t = tgt ? A(tgt) : null;
@@ -140,6 +159,8 @@
                     case 'wound': if (a) a.wounds++; if (tgt) woundOn[tgt] = { src: att, val: m.val }; break;
                     case 'heavy': if (a) a.heavy++; if (tgt) heavyOn[tgt] = att; break;
                     case 'combo': if (a) a.comboMax = Math.max(a.comboMax, m.val); break;
+                    // leczenie ciosem dostaje atakujący; gra nie pokazuje przy nim % HP, więc rozlicza się przy jego następnej linii
+                    case 'steal': if (att) { healed(att, null, m.val, atk ? atk.idx : 0, 'leczenie ciosem'); a.steal += m.val; } break;
                     case 'info': break;
                     default: if (a) a.otherMods[m.label] = (a.otherMods[m.label] || 0) + 1;
                 }
@@ -177,19 +198,24 @@
             lines.forEach((L, i) => {
                 let m;
                 if (L.startsWith(START_TXT)) { parseStart(L); return; }
+                // przed bonusami, żeby „Dotyk anioła” nie policzył się drugi raz przy samym leczeniu
+                if ((m = L.match(/^Dotyk anioła: (?:zregenerowano|uleczono) (\d+) punktów życia (.+?)(?:\(([\d.]+)%\))?\.?$/i))) {
+                    healed(m[2].trim(), P(m[3]), N(m[1]), i, 'dotyk anioła');
+                    return;
+                }
                 const lg = matchLegend(L);
                 if (lg) recordLegend(lg, L, i);
                 if ((m = L.match(/^Zwycięży\S*\s+(.+)$/i))) {
                     closeOpen(); F.ended = true;
-                    m[1].split(/,\s*|\s+i\s+/).forEach((n) => n.trim() && F.winners.push(n.trim()));
+                    m[1].replace(/^drużyna\s+/i, '').split(/,\s*|\s+i\s+/).forEach((n) => n.trim() && F.winners.push(n.trim()));
                     return;
                 }
-                if (/zdobył\S* (?:łącznie )?[\d\s]+ punkt\S* doświadczenia/i.test(L)) return;
                 if ((m = L.match(/^Poleg\S*\s+(.+)$/i))) {
-                    m[1].split(/,\s*|\s+i\s+/).forEach((n) => n.trim() && F.fallen.push(n.trim()));
+                    m[1].replace(/^drużyna\s+/i, '').split(/,\s*|\s+i\s+/).forEach((n) => n.trim() && F.fallen.push(n.trim()));
                     return;
                 }
-                if (/remis/i.test(L)) { closeOpen(); F.ended = true; F.draw = true; return; }
+                if ((m = L.match(/^Walka przerwana!\s*(.+?)(?:\([\d.]+%\))? użył/i))) { closeOpen(); F.ended = true; F.fled = m[1].trim(); return; }
+                if (/remis|^Walka nie wyłoniła/i.test(L)) { closeOpen(); F.ended = true; F.draw = true; return; }
                 if ((m = L.match(/^(.+?)(?:\([\d.]+%\))? wykonuje (.+?)\.?$/))) {
                     closeOpen();
                     lastCaster = m[1].trim();
@@ -239,10 +265,35 @@
                     if (src) { const a = A(src); a.dmgSkill += d; a.maxHit = Math.max(a.maxHit, d); }
                     return;
                 }
-                if ((m = L.match(/^Przywrócono (\d+) punktów życia (.+?)\(([\d.]+)%\)/))) {
-                    const t = m[2].trim(), h = N(m[1]);
-                    hp(t, P(m[3]), h, i, 'leczenie');
-                    const T = A(t); T.heal += h; T.healCount++;
+                if ((m = L.match(/^(Przywrócono|Stracono) -?(\d+)(?: \((?:osłabione|wzmocnione) o -?\d+%\))? punktów życia (.+?)(?:\(([\d.]+)%\))?\.?$/))) {
+                    if (F.ended) return; // leczenie po walce
+                    const t = m[3].trim(), h = N(m[2]);
+                    if (m[1] === 'Przywrócono') healed(t, P(m[4]), h, i, 'leczenie');
+                    else { hp(t, P(m[4]), -h, i, 'utrata życia'); A(t).taken += h; }
+                    return;
+                }
+                if ((m = L.match(/^Uleczono (.+?)(?:\(([\d.]+)%\))? o (\d+)(?: \(osłabion[eo] o \d+%\))? punktów życia/))) {
+                    healed(m[1].trim(), P(m[2]), N(m[3]), i, 'leczenie');
+                    return;
+                }
+                // ta linia nie podaje imienia: leczy się ten, kto użył umiejętności
+                if ((m = L.match(/^Przywrócenie (\d+) \(osłabion[eo] o \d+%\) punktów życia/)) && lastCaster) {
+                    healed(lastCaster, null, N(m[1]), i, 'leczenie');
+                    return;
+                }
+                if ((m = L.match(/^(.+?)(?:\(([\d.]+)%\))? przejął\S* (\d+) obrażeń/))) {
+                    const t = m[1].trim(), d = N(m[3]);
+                    hp(t, P(m[2]), -d, i, 'przejęte obrażenia');
+                    A(t).taken += d;
+                    if (cur && cur.attacker !== t) A(cur.attacker).dmgSkill += d;
+                    return;
+                }
+                if ((m = L.match(/^(.+?)(?:\(([\d.]+)%\))? otrzymuje (\d+) obrażeń/))) {
+                    const t = m[1].trim(), d = N(m[3]);
+                    hp(t, P(m[2]), -d, i, 'umiejętność');
+                    A(t).taken += d;
+                    const src = lastCaster && lastCaster !== t ? lastCaster : opp(t);
+                    if (src) A(src).dmgSkill += d;
                     return;
                 }
                 if ((m = L.match(/^(.+?)\(([\d.]+)%\): Ostatni ratunek, zregenerowano (\d+)/))) {
@@ -251,7 +302,7 @@
                     const T = A(t); T.rescue++; T.rescueAmt += h;
                     return;
                 }
-                if ((m = L.match(/^(.+?)\(([\d.]+)%\): (\d+)(?: \(osłabione o (\d+)%\))? obrażeń (.+?)\.?$/))) {
+                if ((m = L.match(/^(.+?)(?:\(([\d.]+)%\))?: (\d+)(?: \(osłabione o (\d+)%\))? obrażeń (.+?)\.?$/))) {
                     const t = m[1].trim(), d = N(m[3]), weak = m[4] ? N(m[4]) : 0, kind = m[5];
                     hp(t, P(m[2]), -d, i, kind);
                     A(t).taken += d;
@@ -269,8 +320,8 @@
                     if (src) A(src).dmgDot += d;
                     return;
                 }
-                if ((m = L.match(/^(.+?)\(([\d.]+)%\) zrobił\S* krok/))) { hp(m[1], P(m[2]), 0, i, ''); return; }
-                if ((m = L.match(/^(.+?) otrzymuje (\d+) energii/))) { A(m[1]).energy += N(m[2]); return; }
+                if ((m = L.match(/^(.+?)(?:\(([\d.]+)%\))? zrobił\S* krok/))) { hp(m[1].trim(), P(m[2]), 0, i, ''); return; }
+                if ((m = L.match(/^(.+?)(?:\([\d.]+%\))? otrzymuje (\d+) energii/))) { A(m[1]).energy += N(m[2]); return; }
 
                 const mod = parseMod(L);
                 if (mod && lg && mod.key === 'other') return;
@@ -279,7 +330,7 @@
                     else applyMod(lastCaster, null, mod, null);
                     return;
                 }
-                if (!lg) F.unparsed.push({ idx: i, line: L });
+                if (!lg && !KNOWN.some((re) => re.test(L))) F.unparsed.push({ idx: i, line: L });
             });
             closeOpen();
             for (const e of F.legendHits) if (e.holder) { const a = A(e.holder); a.legend[e.key] = (a.legend[e.key] || 0) + 1; }
@@ -304,10 +355,12 @@
                 const sumPct = good.reduce((x, s) => x + Math.abs(s.to - s.from), 0);
                 a.maxHP = sumPct ? sumAmt * 100 / sumPct : med;
                 const tol = (exp) => 0.03 + Math.abs(exp) * 0.004;
+                // zmiana % HP po kolei; leczenie nie podnosi życia ponad 100%
+                const change = (from, steps) => steps.reduce((p, x) => Math.min(100, p + x * 100 / a.maxHP), from) - from;
                 for (let i = 0; i < ss.length; i++) {
                     const s = ss[i];
                     F.checked++;
-                    const exp = s.amount * 100 / a.maxHP, diff = (s.to - s.from) - exp;
+                    const exp = change(s.from, s.steps), diff = (s.to - s.from) - exp;
                     if (Math.abs(diff) <= tol(exp)) { s.ok = true; F.ok++; continue; }
                     if (s.to === 0 && s.amount < 0 && -exp >= s.from - tol(exp)) {
                         s.ok = true; F.ok++;
@@ -316,7 +369,7 @@
                     }
                     const nx = ss[i + 1];
                     if (nx) {
-                        const exp2 = (s.amount + nx.amount) * 100 / a.maxHP, diff2 = (nx.to - s.from) - exp2;
+                        const exp2 = change(s.from, [...s.steps, ...nx.steps]), diff2 = (nx.to - s.from) - exp2;
                         if (Math.abs(diff2) <= tol(exp2)) { s.ok = nx.ok = true; s.merged = true; F.checked++; F.ok += 2; i++; continue; }
                     }
                     s.ok = false;
@@ -344,11 +397,12 @@
             const s = F.sides.map((x) => x.map((n) => nameX(F, n)).join(', ')).filter(Boolean);
             return s.length === 2 ? `${s[0]} vs ${s[1]}` : (s[0] || Object.keys(F.actors).join(', ') || 'walka');
         }
+        const outcome = (F) => (F.draw ? 'remis' : F.fled ? `walka przerwana, ucieczka: ${F.fled}` : `wygrał: ${F.winners.join(', ') || '?'}`);
         function statRows(F) {
             const total = (a) => a.dmgDirect + a.dmgSkill + a.dmgDot;
             return [
                 ['Poziom / prof.', (a) => a.info || '–'],
-                ['Wynik', (a) => F.winners.includes(a.name) ? 'Zwycięstwo' : F.fallen.includes(a.name) ? 'Poległ' : (F.draw ? 'Remis' : '–')],
+                ['Wynik', (a) => F.winners.includes(a.name) ? 'Zwycięstwo' : F.fallen.includes(a.name) ? 'Poległ' : (F.draw ? 'Remis' : F.fled ? (F.fled === a.name ? 'Ucieczka' : 'Walka przerwana') : '–')],
                 ['HP start → koniec', (a) => a.firstPct == null || F.count[a.name] > 1 ? '–' : `${a.firstAfterChange ? '≤' : ''}${a.firstPct}% → ${a.lastPct}%`],
                 ['Szac. max HP', (a) => fmt(a.maxHP)],
                 ['Ataki (trafione / chybione)', (a) => `${a.attacks} (${a.landed} / ${a.missed})`],
@@ -369,7 +423,7 @@
                 ['Zneutralizowane strzały', (a) => String(a.neutralized)],
                 ['Bloki (zablokowano)', (a) => `${a.blocks} (${fmt(a.blockedAmt)})`],
                 ['Obrażenia otrzymane', (a) => fmt(a.taken) + (a.overkill ? ` (w tym ~${fmt(a.overkill)} ponad 0 HP)` : '')],
-                ['Leczenie (ile razy)', (a) => `${fmt(a.heal)} (${a.healCount})`],
+                ['Leczenie (ile razy)', (a) => `${fmt(a.heal)} (${a.healCount})` + (a.steal ? ` · w tym ciosami ${fmt(a.steal)}` : '')],
                 ['Ostatni ratunek', (a) => a.rescue ? `${a.rescue}× (${fmt(a.rescueAmt)})` : '–'],
                 ['Umiejętności', (a) => Object.entries(a.casts).map(([k, v]) => `${k} ×${v}`).join(', ') || '–'],
                 ['Inne efekty', (a) => Object.entries(a.otherMods).map(([k, v]) => `${k} ×${v}`).join(', ') || '–'],
@@ -382,7 +436,7 @@
                 if (!n) return '–';
                 if (l.key === 'verycrit') return `${n}× · ${pct(n, a.crit)} krytów`;
                 if (l.key === 'critred') return `${n}× · ${pct(n, a.critTaken)} otrzymanych krytów`;
-                if (l.key === 'puncture' || l.key === 'facade') return 'aktywna (log pokazuje tylko 1. aktywację)';
+                if (l.key === 'puncture' || l.key === 'facade' || l.key === 'dmgred') return 'aktywna (log pokazuje tylko 1. aktywację)';
                 if (l.key === 'lastheal') return `${n}× (${fmt(a.rescueAmt)} HP)`;
                 return `${n}×`;
             }]);
@@ -391,12 +445,14 @@
             const actors = actorOrder(F);
             const out = [`=== ${fightTitle(F)} ===`];
             if (F.winners.length) out.push(`Zwycięzca: ${F.winners.join(', ')}`);
+            else if (F.ended) out.push(`Wynik: ${outcome(F)}`);
             for (const [lbl, fn] of statRows(F)) out.push(`${lbl}: ` + actors.map((a) => `${a.name}: ${fn(a)}`).join(' | '));
             const lr = legendRows(F);
             out.push('-- Bonusy legendarne --' + (lr.length ? '' : ' brak w tej walce'));
             for (const [lbl, fn] of lr) out.push(`${lbl}: ` + actors.map((a) => `${a.name}: ${fn(a)}`).join(' | '));
             out.push(`Weryfikacja HP: ${F.ok}/${F.checked} zgodnych zmian, uwag: ${F.anomalies.length}, nierozpoznanych linii: ${F.unparsed.length}`);
             F.anomalies.forEach((x) => out.push(` ! ${x.msg}`));
+            F.unparsed.forEach((u) => out.push(` ? ${u.line}`));
             return out.join('\n');
         }
 
@@ -466,7 +522,7 @@
             const id = hash(text);
             const hist = load(LS_HIST, []);
             if (hist.some((h) => h.id === id)) return;
-            hist.unshift({ id, time: Date.now(), kind, title: fightTitle(F), winner: F.winners.join(', '),
+            hist.unshift({ id, time: Date.now(), kind, title: fightTitle(F), winner: F.winners.join(', ') || (F.ended ? outcome(F) : ''),
                 issues: F.anomalies.filter((a) => a.level === 'warn').length, unparsed: F.unparsed.length, text });
             store(LS_HIST, hist.slice(0, MAX_HIST));
         };
@@ -485,7 +541,7 @@
         function renderFight(F) {
             const warns = F.anomalies.filter((a) => a.level === 'warn');
             let h = `<div><span class="ttl">${esc(fightTitle(F))}</span> <span class="tag">${esc(KIND_NAME[F.kind] || KIND_NAME.unknown)}</span><br>${F.ended
-                ? (F.draw ? 'Remis' : 'Zwycięzca: <b>' + esc(F.winners.join(', ') || '?') + '</b>')
+                ? (F.draw ? 'Remis' : F.fled ? 'Walka przerwana, ucieczka: <b>' + esc(F.fled) + '</b>' : 'Zwycięzca: <b>' + esc(F.winners.join(', ') || '?') + '</b>')
                 : '<span class="warn">Walka niezakończona</span>'}</div>`;
             if (F.skipped) h += '<div class="muted">Nie zapisano w historii – ten typ walk jest odznaczony w panelu dodatków, w „Zapisuj w historii walki z”.</div>';
             h += table(F, statRows(F));
@@ -675,7 +731,7 @@
             if (cfg.fight.autoOpen) MGA.Shell.openFight();
             if (cfg.fight.toast) {
                 MGA.Shell.toast([
-                    '⚔ ', el('b', { text: fightTitle(F) }), ` — wygrał: ${F.winners.join(', ') || '?'} · `,
+                    '⚔ ', el('b', { text: fightTitle(F) }), ` — ${outcome(F)} · `,
                     el('span', { class: warns ? 'warn' : 'ok', text: warns ? `${warns} uwag` : 'log spójny ✔' }),
                 ], () => MGA.Shell.openFight());
             }
