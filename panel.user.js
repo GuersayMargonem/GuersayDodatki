@@ -3,7 +3,7 @@
 // @name:pl      Margonem NI – Panel dodatków by GuerSay
 // @name:en      Margonem NI – Panel dodatków by GuerSay
 // @namespace    margonem-pakiet-dodatkow
-// @version      4.1.4
+// @version      4.1.5
 // @description  Alarm obecności, powiadomienia Discord i podsumowanie walk w jednym oknie. Wszystko w jednym panelu z ikonami.
 // @author       GuerSay
 // @match        https://*.margonem.pl/*
@@ -24,13 +24,13 @@
 // @noframes
 // @updateURL    https://raw.githubusercontent.com/GuersayMargonem/GuersayDodatki/main/panel.user.js
 // @downloadURL  https://raw.githubusercontent.com/GuersayMargonem/GuersayDodatki/main/panel.user.js
-// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.4/src/core.js
-// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.4/src/ui.js
-// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.4/src/alarm.js
-// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.4/src/e2.js
-// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.4/src/fight.js
-// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.4/src/update.js
-// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.4/src/shell.js
+// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.5/src/core.js
+// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.5/src/ui.js
+// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.5/src/alarm.js
+// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.5/src/e2.js
+// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.5/src/fight.js
+// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.5/src/update.js
+// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.5/src/shell.js
 // ==/UserScript==
 
 /*
@@ -49,7 +49,7 @@
     const MGA = window.MGA || {};
     const missing = ['UI', 'Alarm', 'E2', 'Fight', 'Update', 'Shell'].filter((k) => !MGA[k]);
     if (missing.length) {
-        console.error('[Panel dodatków] nie wczytały się pliki z src/, brakuje: ' + missing.join(', '));
+        console.error('[Panel dodatków by GuerSay] nie wczytały się pliki z src/, brakuje: ' + missing.join(', '));
         return;
     }
     const { VERSION, Alarm, E2, Fight, Update, Shell } = MGA;
@@ -71,6 +71,6 @@
         step('E2', E2.start);
         step('walki', Fight.start);
         step('aktualizacje', Update.start);
-        console.log(`%c[Panel dodatków] v${VERSION} uruchomiony`, 'color:#7fcf68');
+        console.log(`%c[Panel dodatków by GuerSay] v${VERSION} uruchomiony`, 'color:#7fcf68');
     }, 300);
 })();
