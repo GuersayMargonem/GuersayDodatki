@@ -11,13 +11,13 @@
     const MODULES = [
         { id: 'fight', name: 'Podsumowanie walk', desc: 'Statystyki i weryfikacja logu po każdej walce.', api: Fight },
         { id: 'alarm', name: 'Alarm obecności', desc: 'Dźwięk i miganie karty, gdy na mapę wejdzie inny gracz.', api: Alarm },
-        { id: 'e2', name: 'E2 → Discord', desc: 'Elity II i herosi na kanał Discorda.', api: E2 },
+        { id: 'e2', name: 'Powiadomienia Discord', desc: 'Elity II i herosi na kanał Discorda.', api: E2 },
     ];
     const OLD_SCRIPTS = ['#mn-alarm-ui', '#margo-notifier-ui', '#mn-e2-ui', '#mfs-btn'];
     const ICON_TITLES = {
         fight: 'Walki – podsumowanie ostatniej walki i historia',
         alarm: 'Alarm obecności – inni gracze na mapie',
-        e2: 'E2 → Discord – powiadomienia o elitach II',
+        e2: 'Powiadomienia Discord – elity II i herosi',
         set: 'Dodatki – włączanie i wyłączanie',
     };
 
