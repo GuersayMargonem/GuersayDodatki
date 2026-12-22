@@ -1,0 +1,28 @@
+<!DOCTYPE html><html lang="pl"><meta charset="utf-8"><title>Próbna gra</title>
+<body style="margin:0;background:#345;height:100vh">
+<div class="interface-layer" style="position:absolute;left:260px;top:20px;width:900px;height:600px;background:#263"><span class="location-name">Testowa Mapa</span></div>
+<div id="log"></div>
+<script>
+// Atrapy funkcji Tampermonkey i silnika gry. Nic nie jest wysyłane do sieci.
+window.unsafeWindow = window; window.sent = []; window.errs = [];
+addEventListener('error', e => errs.push(e.message));
+const ce = console.error, cw = console.warn;
+console.error = (...a) => { errs.push(a.map(String).join(' ')); ce(...a); };
+console.warn = (...a) => { errs.push(a.map(String).join(' ')); cw(...a); };
+window.GM_getValue = (k, d) => { const v = localStorage.getItem('gm:' + k); return v === null ? d : JSON.parse(v); };
+window.GM_setValue = (k, v) => localStorage.setItem('gm:' + k, JSON.stringify(v));
+window.GM_xmlhttpRequest = o => { sent.push({ url: o.url, data: JSON.parse(o.data) }); setTimeout(() => o.onload({ status: 204 }), 10); };
+window.players = {}; window.mobs = {};
+window.Engine = { others: { check: () => players, updateData() {}, removeOne() {}, onClear() {} }, npcs: { check: () => mobs } };
+</script>
+<script>
+// Wczytuje pliki z @require w kolejności z nagłówka, ale z tego folderu zamiast z sieci.
+(async () => {
+  const main = await (await fetch('/panel.user.js')).text();
+  const files = [...main.matchAll(/^\/\/ @require\s+\S+?@[^/]+\/(\S+)/gm)].map(m => '/' + m[1]);
+  for (const src of [...files, '/panel.user.js']) await new Promise((ok, no) => {
+    const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = no; document.body.append(s);
+  });
+})();
+</script>
+</body></html>

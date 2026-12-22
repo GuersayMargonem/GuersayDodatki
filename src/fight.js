@@ -1,0 +1,594 @@
+(function () {
+    'use strict';
+
+    const MGA = window.MGA;
+    if (!MGA || MGA.Fight) return;
+    const { PAGE, exportFn, cfg, save, el, esc, isOurs, UI } = MGA;
+
+    // =====================================================================
+    //  DODATEK 3: PODSUMOWANIE I WERYFIKACJA WALK
+    // =====================================================================
+    const Fight = (() => {
+        const START_TXT = 'Rozpoczęła się walka';
+        const END_RE = /Zwycięży|remis/i;
+        const fmt = (n) => (n == null || isNaN(n)) ? '–' : Math.round(n).toLocaleString('pl-PL');
+        const pct = (a, b) => b ? (100 * a / b).toFixed(1) + '%' : '–';
+
+        function newActor(name) {
+            return {
+                name, side: null, info: '', casts: {},
+                attacks: 0, landed: 0, missed: 0, power: 0, maxHit: 0,
+                dmgDirect: 0, dmgSkill: 0, dmgDot: 0,
+                crit: 0, supercrit: 0, pierce: 0, pierceBlocked: 0,
+                dodges: 0, blocks: 0, blockedAmt: 0, neutralized: 0,
+                armor: 0, energy: 0, comboMax: 0, wounds: 0, heavy: 0,
+                heal: 0, healCount: 0, rescue: 0, rescueAmt: 0, taken: 0,
+                critTaken: 0, legend: {}, otherMods: {},
+                firstPct: null, lastPct: null, pending: 0, pendingKinds: [], maxHP: null,
+            };
+        }
+        const MODS = [
+            [/^\+?Cios bardzo krytyczny/i, 'supercrit'],
+            [/^\+?Cios krytyczny/i, 'crit'],
+            [/^-Blok przebicia/i, 'pierceBlocked'],
+            [/^\+?Przebicie/i, 'pierce'],
+            [/^-Unik/i, 'dodge'],
+            [/^-Zablokowanie (\d+)/i, 'block'],
+            [/^-Strzała zneutralizowana/i, 'neutralized'],
+            [/^\+Niszczenie pancerza o (\d+)/i, 'armor'],
+            [/^\+Krytyczne spowolnienie o (\d+)/i, 'info'],
+            [/^\+(\d+) energii/i, 'energy'],
+            [/^\+Zranienie \((\d+)\)/i, 'wound'],
+            [/^\+Ciężka rana/i, 'heavy'],
+            [/^\+Kombinacja x(\d+)/i, 'combo'],
+            [/^-Aktywna redukcja niszczenia pancerza/i, 'info'],
+            [/^Odporność na .+? [+-]\d+%/i, 'info'],
+        ];
+        const LEGEND = [
+            { key: 'verycrit', label: 'Cios bardzo krytyczny', side: 'att', re: /bardzo krytyczn/i },
+            { key: 'puncture', label: 'Przeszywająca skuteczność', side: 'att', re: /przeszywając\S* skuteczno/i },
+            { key: 'anguish', label: 'Krwawa udręka', side: 'att', re: /krwaw\S* udręk/i },
+            { key: 'curse', label: 'Klątwa', side: 'att', re: /klątw|przeklęt/i },
+            { key: 'holytouch', label: 'Dotyk anioła', side: 'att', re: /dotyk\S* anioł/i },
+            { key: 'critred', label: 'Krytyczna osłona', side: 'def', re: /krytyczn\S* osłon/i },
+            { key: 'glare', label: 'Oślepienie', side: 'def', re: /oślepi/i },
+            { key: 'facade', label: 'Fasada opieki', side: 'def', re: /fasad\S* opieki/i },
+            { key: 'cleanse', label: 'Płomienne oczyszczenie', side: 'def', re: /płomienn\S* oczyszcz/i },
+            { key: 'lastheal', label: 'Ostatni ratunek', side: 'def', re: /ostatni\S* ratun/i },
+        ];
+        const LEG = Object.fromEntries(LEGEND.map((l) => [l.key, l]));
+        const matchLegend = (line) => LEGEND.find((l) => l.re.test(line)) || null;
+
+        function parseMod(line) {
+            for (const [re, key] of MODS) {
+                const m = line.match(re);
+                if (m) return { key, val: m[1] ? parseInt(m[1], 10) : 0 };
+            }
+            if (/^[+-]/.test(line)) return { key: 'other', label: line.replace(/\d+/g, '#') };
+            return null;
+        }
+
+        function parseFight(text) {
+            const lines = String(text).replace(/\r/g, '')
+                .replace(/\[\/?[a-z]+\]/gi, '\n')
+                .split('\n')
+                .map((l) => l.replace(/[\s ]+/g, ' ').trim())
+                .filter(Boolean);
+            const F = {
+                lines, sides: [[], []], actors: {}, attacks: [], samples: [],
+                anomalies: [], unparsed: [], winners: [], fallen: [], legendHits: [],
+                ended: false, draw: false, started: false,
+            };
+            const A = (n) => { n = n.trim(); return F.actors[n] || (F.actors[n] = newActor(n)); };
+            const P = (s) => parseFloat(s);
+            const N = (s) => parseInt(String(s).replace(/\D/g, ''), 10) || 0;
+            const opp = (n) => {
+                const a = F.actors[n];
+                if (!a || a.side == null) return null;
+                const o = F.sides[1 - a.side];
+                return o.length ? o[0] : null;
+            };
+            const anomaly = (idx, msg, level = 'warn') => F.anomalies.push({ idx, msg, level });
+
+            let cur = null, lastCaster = null;
+            const woundOn = {}, heavyOn = {}, anguishOn = {};
+
+            const recordLegend = (lg, L, i) => {
+                const e = { key: lg.key, idx: i, holder: null };
+                F.legendHits.push(e);
+                const named = (L.match(/^(.+?)\([\d.]+%\)/) || [])[1];
+                if (named && F.actors[named.trim()]) e.holder = named.trim();
+                else if (cur) cur.legends.push(e);
+                else if (lg.side === 'att') e.holder = lastCaster;
+                else e.holder = lastCaster ? opp(lastCaster) : null;
+            };
+            const resolveLegends = (atk, att, tgt) => {
+                for (const e of atk.legends) {
+                    e.holder = LEG[e.key].side === 'att' ? att : (tgt || opp(att));
+                    if (e.key === 'anguish' && tgt) anguishOn[tgt] = att;
+                }
+            };
+            const hp = (name, p, amount, idx, kind) => {
+                const a = A(name);
+                a.pending += amount;
+                if (amount) a.pendingKinds.push(kind);
+                if (a.lastPct == null) {
+                    a.firstPct = p; a.lastPct = p; a.firstAfterChange = amount !== 0;
+                    a.pending = 0; a.pendingKinds = [];
+                    return;
+                }
+                if (a.pending !== 0 || Math.abs(p - a.lastPct) > 0.005) {
+                    F.samples.push({ name: a.name, from: a.lastPct, to: p, amount: a.pending, idx, kinds: a.pendingKinds.slice() });
+                }
+                a.lastPct = p; a.pending = 0; a.pendingKinds = [];
+            };
+            const applyMod = (att, tgt, m, atk) => {
+                const a = att ? A(att) : null, t = tgt ? A(tgt) : null;
+                switch (m.key) {
+                    case 'crit': if (a) a.crit++; if (t) t.critTaken++; break;
+                    case 'supercrit': if (a) a.supercrit++; break;
+                    case 'pierce': if (a) a.pierce++; break;
+                    case 'pierceBlocked': if (a) a.pierceBlocked++; break;
+                    case 'dodge': if (t) t.dodges++; if (atk) atk.miss = true; break;
+                    case 'block': if (t) { t.blocks++; t.blockedAmt += m.val; } break;
+                    case 'neutralized': if (t) t.neutralized++; if (atk) atk.miss = true; break;
+                    case 'armor': if (a) a.armor += m.val; break;
+                    case 'energy': if (a) a.energy += m.val; break;
+                    case 'wound': if (a) a.wounds++; if (tgt) woundOn[tgt] = { src: att, val: m.val }; break;
+                    case 'heavy': if (a) a.heavy++; if (tgt) heavyOn[tgt] = att; break;
+                    case 'combo': if (a) a.comboMax = Math.max(a.comboMax, m.val); break;
+                    case 'info': break;
+                    default: if (a) a.otherMods[m.label] = (a.otherMods[m.label] || 0) + 1;
+                }
+            };
+            const closeOpen = () => {
+                if (!cur) return;
+                anomaly(cur.idx, `Atak ${cur.attacker} (siła ${fmt(cur.power)}) nie ma linii z otrzymanymi obrażeniami.`);
+                cur.mods.forEach((md) => applyMod(cur.attacker, null, md, cur));
+                resolveLegends(cur, cur.attacker, null);
+                cur = null;
+            };
+            const parseStart = (L) => {
+                F.started = true;
+                const at = L.indexOf('pomiędzy');
+                const rest = at >= 0 ? L.slice(at + 8).trim() : '';
+                let left, right;
+                const k = rest.search(/\)\s+a\s+/);
+                if (k >= 0) { left = rest.slice(0, k + 1); right = rest.slice(k + 1).replace(/^\s+a\s+/, ''); }
+                else { const j = rest.indexOf(' a '); left = j >= 0 ? rest.slice(0, j) : rest; right = j >= 0 ? rest.slice(j + 3) : ''; }
+                [left, right].forEach((s, side) => {
+                    const re = /([^,()]+?)\s*\(([^()]*)\)/g;
+                    let mm, found = false;
+                    const add = (n, info) => {
+                        n = n.replace(/^[,\s]+/, '').trim();
+                        if (!n) return;
+                        const a = A(n); a.side = side; a.info = info;
+                        F.sides[side].push(a.name);
+                    };
+                    while ((mm = re.exec(s))) { found = true; add(mm[1], mm[2]); }
+                    if (!found) s.split(/,\s*/).forEach((n) => add(n, ''));
+                });
+            };
+
+            lines.forEach((L, i) => {
+                let m;
+                if (L.startsWith(START_TXT)) { parseStart(L); return; }
+                const lg = matchLegend(L);
+                if (lg) recordLegend(lg, L, i);
+                if ((m = L.match(/^Zwycięży\S*\s+(.+)$/i))) {
+                    closeOpen(); F.ended = true;
+                    m[1].split(/,\s*|\s+i\s+/).forEach((n) => n.trim() && F.winners.push(n.trim()));
+                    return;
+                }
+                if ((m = L.match(/^Poleg\S*\s+(.+)$/i))) {
+                    m[1].split(/,\s*|\s+i\s+/).forEach((n) => n.trim() && F.fallen.push(n.trim()));
+                    return;
+                }
+                if (/remis/i.test(L)) { closeOpen(); F.ended = true; F.draw = true; return; }
+                if ((m = L.match(/^(.+?)(?:\([\d.]+%\))? wykonuje (.+?)\.?$/))) {
+                    closeOpen();
+                    lastCaster = m[1].trim();
+                    const a = A(lastCaster);
+                    a.casts[m[2]] = (a.casts[m[2]] || 0) + 1;
+                    return;
+                }
+                if ((m = L.match(/^(.+?)\(([\d.]+)%\) uderzył\S* z siłą \+?(\d+)/))) {
+                    closeOpen();
+                    const n = m[1].trim();
+                    hp(n, P(m[2]), 0, i, '');
+                    cur = { attacker: n, power: N(m[3]), mods: [], legends: [], idx: i };
+                    const a = A(n); a.attacks++; a.power += cur.power;
+                    return;
+                }
+                if ((m = L.match(/^(.+?)\(([\d.]+)%\) otrzymał\S* -?(\d+) obrażeń/))) {
+                    const t = m[1].trim(), d = N(m[3]);
+                    hp(t, P(m[2]), -d, i, 'cios');
+                    A(t).taken += d;
+                    if (!cur) { anomaly(i, `„${t} otrzymał ${d}” bez poprzedzającego „uderzył z siłą”.`); return; }
+                    const att = cur.attacker, a = A(att);
+                    a.dmgDirect += d; a.maxHit = Math.max(a.maxHit, d);
+                    cur.target = t; cur.dmg = d;
+                    cur.mods.forEach((md) => applyMod(att, t, md, cur));
+                    resolveLegends(cur, att, t);
+                    if (cur.mods.some((md) => md.key === 'supercrit') && !cur.mods.some((md) => md.key === 'crit'))
+                        anomaly(cur.idx, `${att}: Cios bardzo krytyczny bez ciosu krytycznego (wg dokumentacji bonus zawsze wywołuje kryt).`);
+                    if (cur.miss || d === 0) a.missed++; else a.landed++;
+                    F.attacks.push(cur);
+                    cur = null;
+                    return;
+                }
+                if ((m = L.match(/^-(\d+) obrażeń otrzymał\S* (.+?)\(([\d.]+)%\)/))) {
+                    const t = m[2].trim(), d = N(m[1]);
+                    hp(t, P(m[3]), -d, i, 'umiejętność');
+                    A(t).taken += d;
+                    const src = lastCaster && lastCaster !== t ? lastCaster : opp(t);
+                    if (src) { const a = A(src); a.dmgSkill += d; a.maxHit = Math.max(a.maxHit, d); }
+                    return;
+                }
+                if ((m = L.match(/^Przywrócono (\d+) punktów życia (.+?)\(([\d.]+)%\)/))) {
+                    const t = m[2].trim(), h = N(m[1]);
+                    hp(t, P(m[3]), h, i, 'leczenie');
+                    const T = A(t); T.heal += h; T.healCount++;
+                    return;
+                }
+                if ((m = L.match(/^(.+?)\(([\d.]+)%\): Ostatni ratunek, zregenerowano (\d+)/))) {
+                    const t = m[1].trim(), h = N(m[3]);
+                    hp(t, P(m[2]), h, i, 'ostatni ratunek');
+                    const T = A(t); T.rescue++; T.rescueAmt += h;
+                    return;
+                }
+                if ((m = L.match(/^(.+?)\(([\d.]+)%\): (\d+)(?: \(osłabione o (\d+)%\))? obrażeń (.+?)\.?$/))) {
+                    const t = m[1].trim(), d = N(m[3]), weak = m[4] ? N(m[4]) : 0, kind = m[5];
+                    hp(t, P(m[2]), -d, i, kind);
+                    A(t).taken += d;
+                    let src = null;
+                    if (/zranieni/i.test(kind)) {
+                        const w = woundOn[t];
+                        if (w) {
+                            src = w.src;
+                            const exp = Math.ceil(w.val * (100 - weak) / 100);
+                            if (Math.abs(exp - d) > 1) anomaly(i, `${t}: obrażenia po zranieniu ${d}, oczekiwano ${exp} (zranienie ${w.val} osłabione o ${weak}%).`);
+                        } else anomaly(i, `${t}: obrażenia po zranieniu, ale w logu nie widać nałożenia zranienia.`, 'info');
+                    } else if (/ciężk/i.test(kind)) src = heavyOn[t] || null;
+                    else if (/krwaw|udręk/i.test(kind)) src = anguishOn[t] || null;
+                    if (!src) src = opp(t);
+                    if (src) A(src).dmgDot += d;
+                    return;
+                }
+                if ((m = L.match(/^(.+?)\(([\d.]+)%\) zrobił\S* krok/))) { hp(m[1], P(m[2]), 0, i, ''); return; }
+                if ((m = L.match(/^(.+?) otrzymuje (\d+) energii/))) { A(m[1]).energy += N(m[2]); return; }
+
+                const mod = parseMod(L);
+                if (mod && lg && mod.key === 'other') return;
+                if (mod) {
+                    if (cur) cur.mods.push(mod);
+                    else applyMod(lastCaster, null, mod, null);
+                    return;
+                }
+                if (!lg) F.unparsed.push({ idx: i, line: L });
+            });
+            closeOpen();
+            for (const e of F.legendHits) if (e.holder) { const a = A(e.holder); a.legend[e.key] = (a.legend[e.key] || 0) + 1; }
+            verifyFight(F);
+            return F;
+        }
+
+        const median = (arr) => { const s = arr.slice().sort((a, b) => a - b); const k = s.length >> 1; return s.length % 2 ? s[k] : (s[k - 1] + s[k]) / 2; };
+
+        function verifyFight(F) {
+            F.checked = 0; F.ok = 0;
+            for (const a of Object.values(F.actors)) {
+                const ss = F.samples.filter((s) => s.name === a.name);
+                const ratios = ss.filter((s) => s.amount !== 0 && Math.abs(s.to - s.from) >= 1 && Math.sign(s.amount) === Math.sign(s.to - s.from))
+                    .map((s) => Math.abs(s.amount) * 100 / Math.abs(s.to - s.from));
+                if (!ratios.length) continue;
+                const med = median(ratios);
+                const good = ss.filter((s) => s.amount !== 0 && Math.abs(s.to - s.from) >= 1 &&
+                    Math.abs(Math.abs(s.amount) * 100 / Math.abs(s.to - s.from) - med) / med < 0.03);
+                const sumAmt = good.reduce((x, s) => x + Math.abs(s.amount), 0);
+                const sumPct = good.reduce((x, s) => x + Math.abs(s.to - s.from), 0);
+                a.maxHP = sumPct ? sumAmt * 100 / sumPct : med;
+                const tol = (exp) => 0.03 + Math.abs(exp) * 0.004;
+                for (let i = 0; i < ss.length; i++) {
+                    const s = ss[i];
+                    F.checked++;
+                    const exp = s.amount * 100 / a.maxHP, diff = (s.to - s.from) - exp;
+                    if (Math.abs(diff) <= tol(exp)) { s.ok = true; F.ok++; continue; }
+                    if (s.to === 0 && s.amount < 0 && -exp >= s.from - tol(exp)) {
+                        s.ok = true; F.ok++;
+                        a.overkill = (a.overkill || 0) + Math.round(-s.amount - s.from * a.maxHP / 100);
+                        continue;
+                    }
+                    const nx = ss[i + 1];
+                    if (nx) {
+                        const exp2 = (s.amount + nx.amount) * 100 / a.maxHP, diff2 = (nx.to - s.from) - exp2;
+                        if (Math.abs(diff2) <= tol(exp2)) { s.ok = nx.ok = true; s.merged = true; F.checked++; F.ok += 2; i++; continue; }
+                    }
+                    s.ok = false;
+                    const what = s.amount ? `log podaje ${s.amount > 0 ? '+' : ''}${fmt(s.amount)} (${s.kinds.join(', ')})` : 'log nie podaje żadnej zmiany';
+                    F.anomalies.push({
+                        idx: s.idx, level: 'warn',
+                        msg: `${a.name}: HP ${s.from}% → ${s.to}% (≈ ${fmt((s.to - s.from) * a.maxHP / 100)} pkt), a ${what}. Różnica ≈ ${fmt(diff * a.maxHP / 100)} pkt.`,
+                    });
+                }
+            }
+            if (F.ended) {
+                F.fallen.forEach((n) => { const a = F.actors[n]; if (a && a.lastPct > 0.005) F.anomalies.push({ idx: F.lines.length - 1, level: 'warn', msg: `${n} poległ, ale ostatnie HP w logu to ${a.lastPct}%.` }); });
+                F.winners.forEach((n) => { const a = F.actors[n]; if (a && a.lastPct === 0) F.anomalies.push({ idx: F.lines.length - 1, level: 'warn', msg: `${n} wygrał, ale ma 0% HP.` }); });
+            }
+            F.anomalies.sort((x, y) => x.idx - y.idx);
+        }
+
+        function actorOrder(F) {
+            const seen = new Set(), out = [];
+            [...F.sides[0], ...F.sides[1], ...Object.keys(F.actors)].forEach((n) => { if (!seen.has(n)) { seen.add(n); out.push(F.actors[n]); } });
+            return out;
+        }
+        function fightTitle(F) {
+            const s = F.sides.map((x) => x.join(', ')).filter(Boolean);
+            return s.length === 2 ? `${s[0]} vs ${s[1]}` : (s[0] || Object.keys(F.actors).join(', ') || 'walka');
+        }
+        function statRows(F) {
+            const total = (a) => a.dmgDirect + a.dmgSkill + a.dmgDot;
+            return [
+                ['Poziom / prof.', (a) => a.info || '–'],
+                ['Wynik', (a) => F.winners.includes(a.name) ? 'Zwycięstwo' : F.fallen.includes(a.name) ? 'Poległ' : (F.draw ? 'Remis' : '–')],
+                ['HP start → koniec', (a) => a.firstPct == null ? '–' : `${a.firstAfterChange ? '≤' : ''}${a.firstPct}% → ${a.lastPct}%`],
+                ['Szac. max HP', (a) => fmt(a.maxHP)],
+                ['Ataki (trafione / chybione)', (a) => `${a.attacks} (${a.landed} / ${a.missed})`],
+                ['Siła ataków (suma / śr.)', (a) => `${fmt(a.power)} / ${fmt(a.attacks ? a.power / a.attacks : null)}`],
+                ['Obrażenia: ciosy', (a) => fmt(a.dmgDirect)],
+                ['Obrażenia: umiejętności', (a) => fmt(a.dmgSkill)],
+                ['Obrażenia: zranienia / rany', (a) => fmt(a.dmgDot)],
+                ['Obrażenia razem', (a) => fmt(total(a))],
+                ['Skuteczność ciosów (obr./siła)', (a) => pct(a.dmgDirect, a.power)],
+                ['Największe trafienie', (a) => fmt(a.maxHit)],
+                ['Kryty (bardzo kryt.)', (a) => `${a.crit} (${a.supercrit}) · ${pct(a.crit, a.attacks)}`],
+                ['Przebicia (zablokowane)', (a) => `${a.pierce} (${a.pierceBlocked})`],
+                ['Zranienia / ciężkie rany nałożone', (a) => `${a.wounds} / ${a.heavy}`],
+                ['Zniszczony pancerz', (a) => fmt(a.armor)],
+                ['Energia zdobyta', (a) => fmt(a.energy)],
+                ['Max kombinacja', (a) => a.comboMax ? 'x' + a.comboMax : '–'],
+                ['Uniki', (a) => String(a.dodges)],
+                ['Zneutralizowane strzały', (a) => String(a.neutralized)],
+                ['Bloki (zablokowano)', (a) => `${a.blocks} (${fmt(a.blockedAmt)})`],
+                ['Obrażenia otrzymane', (a) => fmt(a.taken) + (a.overkill ? ` (w tym ~${fmt(a.overkill)} ponad 0 HP)` : '')],
+                ['Leczenie (ile razy)', (a) => `${fmt(a.heal)} (${a.healCount})`],
+                ['Ostatni ratunek', (a) => a.rescue ? `${a.rescue}× (${fmt(a.rescueAmt)})` : '–'],
+                ['Umiejętności', (a) => Object.entries(a.casts).map(([k, v]) => `${k} ×${v}`).join(', ') || '–'],
+                ['Inne efekty', (a) => Object.entries(a.otherMods).map(([k, v]) => `${k} ×${v}`).join(', ') || '–'],
+            ];
+        }
+        function legendRows(F) {
+            const actors = Object.values(F.actors);
+            return LEGEND.filter((l) => actors.some((a) => a.legend[l.key])).map((l) => [l.label, (a) => {
+                const n = a.legend[l.key] || 0;
+                if (!n) return '–';
+                if (l.key === 'verycrit') return `${n}× · ${pct(n, a.crit)} krytów`;
+                if (l.key === 'critred') return `${n}× · ${pct(n, a.critTaken)} otrzymanych krytów`;
+                if (l.key === 'puncture' || l.key === 'facade') return 'aktywna (log pokazuje tylko 1. aktywację)';
+                if (l.key === 'lastheal') return `${n}× (${fmt(a.rescueAmt)} HP)`;
+                return `${n}×`;
+            }]);
+        }
+        function textSummary(F) {
+            const actors = actorOrder(F);
+            const out = [`=== ${fightTitle(F)} ===`];
+            if (F.winners.length) out.push(`Zwycięzca: ${F.winners.join(', ')}`);
+            for (const [lbl, fn] of statRows(F)) out.push(`${lbl}: ` + actors.map((a) => `${a.name}: ${fn(a)}`).join(' | '));
+            const lr = legendRows(F);
+            out.push('-- Bonusy legendarne --' + (lr.length ? '' : ' brak w tej walce'));
+            for (const [lbl, fn] of lr) out.push(`${lbl}: ` + actors.map((a) => `${a.name}: ${fn(a)}`).join(' | '));
+            out.push(`Weryfikacja HP: ${F.ok}/${F.checked} zgodnych zmian, uwag: ${F.anomalies.length}, nierozpoznanych linii: ${F.unparsed.length}`);
+            F.anomalies.forEach((x) => out.push(` ! ${x.msg}`));
+            return out.join('\n');
+        }
+
+        // Historia – ten sam zapis co w starym skrypcie, więc stare walki zostają.
+        const LS_HIST = 'mfs_history_v1', LS_SEEN = 'mfs_seen_v1', MAX_HIST = 60;
+        const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } };
+        const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { console.warn('[Dodatki] zapis nieudany', e); } };
+        const hash = (s) => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
+        const storeFight = (text, F) => {
+            const id = hash(text);
+            const hist = load(LS_HIST, []);
+            if (hist.some((h) => h.id === id)) return;
+            hist.unshift({ id, time: Date.now(), title: fightTitle(F), winner: F.winners.join(', '),
+                issues: F.anomalies.filter((a) => a.level === 'warn').length, unparsed: F.unparsed.length, text });
+            store(LS_HIST, hist.slice(0, MAX_HIST));
+        };
+
+        let current = null, currentText = '', note = '';
+        let viewEl = null, segBtns = {};
+
+        const table = (F, rows) => {
+            const actors = actorOrder(F);
+            let h = `<div class="tbl-wrap"><table><tr><th></th>${actors.map((a) => `<th>${esc(a.name)}</th>`).join('')}</tr>`;
+            for (const [lbl, fn] of rows) h += `<tr><td>${esc(lbl)}</td>${actors.map((a) => `<td>${esc(fn(a))}</td>`).join('')}</tr>`;
+            return h + '</table></div>';
+        };
+        const btn = (act, text, kind = '') => `<button type="button" class="btn ${kind}" data-act="${act}">${esc(text)}</button>`;
+
+        function renderFight(F) {
+            const warns = F.anomalies.filter((a) => a.level === 'warn');
+            let h = `<div><span class="ttl">${esc(fightTitle(F))}</span><br>${F.ended
+                ? (F.draw ? 'Remis' : 'Zwycięzca: <b>' + esc(F.winners.join(', ') || '?') + '</b>')
+                : '<span class="warn">Walka niezakończona</span>'}</div>`;
+            h += table(F, statRows(F));
+            const lr = legendRows(F);
+            h += '<div class="sec">Bonusy legendarne</div>';
+            if (lr.length) {
+                h += table(F, lr);
+                h += `<details><summary>Wpisy w logu (${F.legendHits.length})</summary><ul>${F.legendHits.map((e) =>
+                    `<li>${esc(LEG[e.key].label)} → <b>${esc(e.holder || '?')}</b>: <code>${esc(F.lines[e.idx])}</code></li>`).join('')}</ul></details>`;
+            } else h += '<div class="muted">Nie wystąpiły w tej walce.</div>';
+            h += `<div class="sec">Weryfikacja</div><div>Zmiany HP zgodne z logiem: <span class="${F.ok === F.checked ? 'ok' : 'warn'}">${F.ok}/${F.checked}</span> · `;
+            h += warns.length ? `<span class="warn">uwagi: ${warns.length}</span>` : '<span class="ok">brak niezgodności ✔</span>';
+            h += F.unparsed.length ? ` · <span class="info">nierozpoznane linie: ${F.unparsed.length}</span>` : '';
+            h += '</div>';
+            if (F.anomalies.length) h += '<ul>' + F.anomalies.map((x) => `<li class="${x.level}">${esc(x.msg)}<br><code>${esc(F.lines[x.idx] || '')}</code></li>`).join('') + '</ul>';
+            if (F.unparsed.length) h += `<details><summary>Nierozpoznane linie (${F.unparsed.length})</summary><ul>${F.unparsed.map((u) => `<li><code>${esc(u.line)}</code></li>`).join('')}</ul></details>`;
+            h += `<div class="btns">${btn('copy', 'Kopiuj podsumowanie')}${btn('copylog', 'Kopiuj log', 'grey')}</div>`;
+            return h;
+        }
+
+        function render() {
+            if (!viewEl) return;
+            const v = cfg.ui.fightView;
+            Object.entries(segBtns).forEach(([k, b]) => b.classList.toggle('on', k === v));
+            if (v === 'last') {
+                viewEl.innerHTML = note ? `<div class="muted">${esc(note)}</div>`
+                    : current ? renderFight(current)
+                        : '<div class="muted">Brak walki. Stocz walkę, kliknij „Czytaj z gry” albo wklej log.</div>';
+            } else if (v === 'hist') {
+                const hist = load(LS_HIST, []);
+                viewEl.innerHTML = hist.length
+                    ? hist.map((x, i) => `<div class="hist" data-i="${i}">${new Date(x.time).toLocaleString('pl-PL')}<br><b>${esc(x.title)}</b> — wygrał: ${esc(x.winner || '?')}
+                        ${x.issues ? `<span class="warn">(${x.issues} uwag)</span>` : '<span class="ok">✔</span>'}</div>`).join('')
+                      + `<div class="btns">${btn('clear', 'Wyczyść historię', 'red')}</div>`
+                    : '<div class="muted">Historia jest pusta.</div>';
+            } else if (v === 'paste') {
+                viewEl.innerHTML = `<textarea placeholder="Wklej tutaj log walki"></textarea>
+                    <div class="btns">${btn('analyze', 'Analizuj')}<label class="row" style="padding:0"><input type="checkbox" checked><span>zapisz w historii</span></label></div>`;
+            }
+        }
+        const setView = (v) => { cfg.ui.fightView = v; save(); render(); };
+
+        function show(F, text, storeIt) {
+            current = F; currentText = text; note = '';
+            if (storeIt) storeFight(text, F);
+            cfg.ui.fightView = 'last';
+            render();
+        }
+
+        function extractText(container) {
+            let e = container;
+            while (e.children.length === 1) e = e.children[0];
+            let text;
+            const parts = [...e.children].map((c) => c.innerText || c.textContent || '');
+            if (parts.length > 1) {
+                const si = parts.findIndex((p) => p.includes(START_TXT));
+                let ei = -1; parts.forEach((p, i) => { if (END_RE.test(p)) ei = i; });
+                if (si >= 0 && ei >= 0 && si > ei) parts.reverse();
+                text = parts.join('\n');
+            } else text = container.innerText || container.textContent || '';
+            const k = text.lastIndexOf(START_TXT);
+            return k >= 0 ? text.slice(k) : null;
+        }
+        function containerFor(node) {
+            let c = node && (node.nodeType === 3 ? node.parentElement : node);
+            while (c && c !== document.body) {
+                if ((c.textContent || '').includes(START_TXT)) return c;
+                c = c.parentElement;
+            }
+            return null;
+        }
+        function grabFromPage() {
+            const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+                acceptNode: (n) => n.nodeValue.includes(START_TXT) && !isOurs(n) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP,
+            });
+            let last = null, n;
+            while ((n = w.nextNode())) last = n;
+            if (!last) return null;
+            let c = last.parentElement, best = c;
+            for (let d = 0; c && c !== document.body && d < 8; d++, c = c.parentElement) {
+                best = c;
+                if (END_RE.test(c.textContent || '')) break;
+            }
+            return extractText(best);
+        }
+        const grab = () => {
+            const text = grabFromPage();
+            if (text) { show(parseFight(text), text, END_RE.test(text)); return; }
+            current = null;
+            note = 'Nie znalazłem logu walki na stronie (szukam tekstu „Rozpoczęła się walka”). Otwórz log walki w grze albo wklej go ręcznie.';
+            cfg.ui.fightView = 'last';
+            render();
+        };
+
+        const buildTab = (pane) => {
+            const seg = el('div', { class: 'seg' });
+            [['last', 'Ostatnia'], ['hist', 'Historia'], ['paste', 'Wklej log']].forEach(([id, text]) => {
+                segBtns[id] = el('button', { type: 'button', class: 'tab', text, onclick: () => setView(id) });
+                seg.append(segBtns[id]);
+            });
+            seg.append(el('span', { class: 'sp' }), UI.button('Czytaj z gry', grab, { title: 'Przeczytaj log walki widoczny w grze' }));
+            viewEl = el('div');
+            viewEl.addEventListener('click', (e) => {
+                const t = e.target.closest('[data-act], .hist');
+                if (!t) return;
+                if (t.classList.contains('hist')) {
+                    const x = load(LS_HIST, [])[+t.dataset.i];
+                    if (x) show(parseFight(x.text), x.text, false);
+                    return;
+                }
+                switch (t.dataset.act) {
+                    case 'clear': if (confirm('Usunąć całą historię walk?')) { store(LS_HIST, []); render(); } break;
+                    case 'copy': if (current) navigator.clipboard.writeText(textSummary(current)); break;
+                    case 'copylog': if (currentText) navigator.clipboard.writeText(currentText); break;
+                    case 'analyze': {
+                        const ta = viewEl.querySelector('textarea'), cb = viewEl.querySelector('input[type=checkbox]');
+                        if (ta.value.trim()) show(parseFight(ta.value), ta.value, cb.checked);
+                        break;
+                    }
+                }
+            });
+            pane.append(seg, viewEl,
+                UI.section('Po każdej walce'),
+                UI.check('Pokaż dymek z wynikiem', 'fight.toast', { hint: 'Kliknięcie w dymek otwiera podsumowanie' }),
+                UI.check('Od razu otwórz to okno', 'fight.autoOpen'));
+            render();
+        };
+
+        // ---- Automatyczny odczyt po końcu walki ----
+        let timer = null, pendingNode = null;
+        function onFightEnd() {
+            const c = containerFor(pendingNode);
+            pendingNode = null;
+            if (!c || isOurs(c)) return;
+            const text = extractText(c);
+            if (!text || !END_RE.test(text)) return;
+            const id = hash(text), seen = load(LS_SEEN, []);
+            if (seen.includes(id)) return;
+            store(LS_SEEN, [id, ...seen].slice(0, 200));
+            const F = parseFight(text);
+            show(F, text, true);
+            const warns = F.anomalies.filter((a) => a.level === 'warn').length;
+            if (cfg.fight.autoOpen) MGA.Shell.open('fight');
+            if (cfg.fight.toast) {
+                MGA.Shell.toast([
+                    '⚔ ', el('b', { text: fightTitle(F) }), ` — wygrał: ${F.winners.join(', ') || '?'} · `,
+                    el('span', { class: warns ? 'warn' : 'ok', text: warns ? `${warns} uwag` : 'log spójny ✔' }),
+                ], () => MGA.Shell.open('fight'));
+            }
+            console.log('[Dodatki]\n' + textSummary(F));
+        }
+        const start = () => {
+            new MutationObserver((muts) => {
+                if (!cfg.modules.fight) return;
+                for (const m of muts) {
+                    for (const n of m.addedNodes) {
+                        const t = n.nodeType === 3 ? n.nodeValue : (n.nodeType === 1 ? n.textContent : '');
+                        if (t && END_RE.test(t) && !isOurs(n)) {
+                            pendingNode = n;
+                            clearTimeout(timer);
+                            timer = setTimeout(onFightEnd, 800);
+                            return;
+                        }
+                    }
+                }
+            }).observe(document.body, { childList: true, subtree: true });
+            try { PAGE.MFS = { parse: exportFn(parseFight), summary: exportFn((t) => textSummary(parseFight(t))) }; } catch (e) { /* ignoruj */ }
+        };
+
+        return {
+            start, buildTab, render,
+            status: () => {
+                const n = load(LS_HIST, []).length;
+                return `Historia: ${n} walk` + (current ? ` · ostatnia: ${fightTitle(current)}` : '');
+            },
+        };
+    })();
+
+    Object.assign(MGA, { Fight });
+})();
