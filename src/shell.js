@@ -15,7 +15,7 @@
     ];
     const OLD_SCRIPTS = ['#mn-alarm-ui', '#margo-notifier-ui', '#mn-e2-ui', '#mfs-btn'];
     const ICON_TITLES = {
-        fight: 'Walki – podsumowanie ostatniej walki i historia',
+        fight: 'Walki – ustawienia podsumowania i historii',
         alarm: 'Alarm obecności – inni gracze na mapie',
         e2: 'Powiadomienia Discord – elity II, herosi i wrogowie',
         set: 'Dodatki – włączanie i wyłączanie',
@@ -28,7 +28,7 @@
         let layer, panel, body, lockBtn, colBtn, toastEl, toastTimer, oldWarn, alarmCnt;
         const icons = {}, panes = {}, inners = {}, offNotes = {}, homeStatus = {}, switches = { fight: [], alarm: [], e2: [] };
         let isOpen = false;
-        let side = null, sideCollapse = false; // sideCollapse: panel był zwinięty, więc po zamknięciu ikonką ma się znów zwinąć
+        let side = null, win = null; // ikonka w rogu mapy i otwierane nią okno podsumowania walk
 
         // ---- włącznik dodatku (ten sam w zakładce dodatku i w zakładce "Dodatki") ----
         function setModule(id, on) {
@@ -65,6 +65,12 @@
             }
             return { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
         };
+        // Sama mapa (bez pasków u góry i u dołu oraz bocznych kolumn); zmienia rozmiar, gdy gracz chowa kolumny.
+        const mapRect = () => {
+            const m = document.querySelector('.game-layer');
+            const r = m && m.getBoundingClientRect();
+            return r && r.width > 100 && r.height > 100 ? r : gameRect();
+        };
         const COMPACT_W = 236;
         // Domyślnie (przypięty): na marginesie strony obok obszaru gry, przy jego górnej krawędzi – niczego nie zasłania.
         // Gdy marginesu brak: zaraz za lewym górnym paskiem przycisków gry (Wyjście, Ranking, Konfiguracja…).
@@ -88,8 +94,8 @@
             return !!(r && r.width > 100 && r.height > 100 && (/px$/.test(g.style.width) || Date.now() - T0 > 3000));
         };
         function watchGame() {
-            const g = gameRect();
-            const key = [g.left, g.top, g.right, g.bottom, window.innerWidth, window.innerHeight].map(Math.round).join(',');
+            const g = gameRect(), m = mapRect();
+            const key = [g.left, g.top, g.right, g.bottom, m.left, m.top, m.right, m.bottom, window.innerWidth, window.innerHeight].map(Math.round).join(',');
             if (!revealed) {
                 // pokaż, gdy obszar gry stoi w tym samym miejscu przez 2 kolejne sprawdzenia (albo po 8 s jako zapas)
                 if ((layerReady() && key === lastKey) || Date.now() - T0 > 8000) {
@@ -101,25 +107,48 @@
             } else if (key !== lastKey) place();
             lastKey = key;
         }
-        // Boczna ikonka walk: domyślnie na marginesie po prawej stronie gry, a gdy go brak – przy prawej krawędzi gry (po lewej otwiera się panel).
+        // Ikonka walk: domyślnie w prawym górnym rogu mapy (po lewej otwiera się panel).
         function placeSide() {
             if (!side) return;
-            const g = gameRect();
-            const mid = g.top + (g.bottom - g.top) / 2 - SIDE_W / 2;
+            const g = gameRect(), m = mapRect();
             const p = SIDE.placed ? { x: g.left + SIDE.dx, y: g.top + SIDE.dy }
-                : { x: window.innerWidth - g.right >= SIDE_W + 12 ? g.right + 6 : Math.min(g.right, window.innerWidth) - SIDE_W - 6, y: mid };
+                : { x: m.right - SIDE_W - 8, y: m.top + 8 };
             side.style.left = clampN(Math.round(p.x), 0, window.innerWidth - SIDE_W) + 'px';
             side.style.top = clampN(Math.round(p.y), 0, window.innerHeight - SIDE_W) + 'px';
+            placeWin();
         }
-        function toggleFight() {
-            if (isOpen && cfg.ui.tab === 'fight' && !P.collapsed) {
-                close();
-                if (sideCollapse) setCollapsed(true);
-                sideCollapse = false;
-            } else {
-                sideCollapse = P.collapsed;
-                open('fight');
+        // Okno walk: pod ikonką; gdy się tam nie mieści – obok niej, żeby jej nie zasłonić.
+        function placeWin() {
+            if (!win || win.hidden) return;
+            const sx = parseFloat(side.style.left), sy = parseFloat(side.style.top);
+            const w = win.offsetWidth, h = win.offsetHeight, W = window.innerWidth, H = window.innerHeight;
+            let x = sx + SIDE_W - w, y = sy + SIDE_W + 6;
+            if (y + h > H - 8) {
+                y = Math.max(8, H - 8 - h);
+                x = sx - w - 6 >= 8 ? sx - w - 6 : sx + SIDE_W + 6;
             }
+            win.style.left = clampN(Math.round(x), 8, Math.max(8, W - w - 8)) + 'px';
+            win.style.top = Math.round(y) + 'px';
+        }
+        function openFight() {
+            win.hidden = false;
+            Fight.render();
+            placeWin();
+            refresh();
+        }
+        function closeFight() {
+            win.hidden = true;
+            refresh();
+        }
+        const toggleFight = () => (win.hidden ? openFight() : closeFight());
+        function buildWin() {
+            const box = el('div', { class: 'body' });
+            const x = el('div', { class: 'hb', role: 'button', title: 'Zamknij', text: '✕' });
+            x.addEventListener('click', closeFight);
+            win = el('div', { class: 'win', hidden: true }, el('div', { class: 'ph' }, el('div', { class: 't', text: 'Podsumowanie walk' }), x), box);
+            layer.append(win);
+            Fight.buildView(box);
+            new ResizeObserver(placeWin).observe(win);
         }
         function buildSide() {
             side = el('div', { class: 'side', role: 'button', 'data-tip': 'Podsumowanie walk – kliknij, aby otworzyć lub zamknąć; przeciągnij, aby przesunąć', html: ICONS.fight });
@@ -217,6 +246,7 @@
             });
             buildSettings(panes.set);
             buildSide();
+            buildWin();
 
             colBtn.addEventListener('click', () => setCollapsed(!P.collapsed));
             lockBtn.addEventListener('click', () => setLocked(!P.locked));
@@ -293,7 +323,6 @@
             cfg.ui.tab = id;
             save();
             Object.entries(panes).forEach(([k, p]) => { p.hidden = k !== id; });
-            if (id === 'fight') Fight.render();
         }
         function open(id) {
             if (id) setTab(id);
@@ -327,7 +356,8 @@
         function refresh() {
             if (!panel) return;
             side.hidden = !(cfg.modules.fight && cfg.fight.sideIcon);
-            side.classList.toggle('on', isOpen && cfg.ui.tab === 'fight');
+            if (!cfg.modules.fight) win.hidden = true;
+            side.classList.toggle('on', !win.hidden);
             const n = Alarm.getCount();
             const txt = cfg.modules.alarm && n > 0 ? (n > 99 ? '99+' : String(n)) : '';
             if (alarmCnt.textContent !== txt) alarmCnt.textContent = txt;
@@ -400,7 +430,7 @@
             }, 6000);
         }
 
-        return { start, open, close, toast, refresh };
+        return { start, open, close, openFight, toast, refresh };
     })();
 
     Object.assign(MGA, { Shell });

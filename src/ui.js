@@ -55,7 +55,12 @@
 
 .body { border-top: 1px solid #3d4047; padding: 8px 10px 10px; overflow: auto; overflow-wrap: anywhere;
   max-height: min(520px, calc(100vh - 110px)); }
-.body[hidden] { display: none; }
+/* okno podsumowania walk (pod ikonką w rogu mapy) */
+.win { position: absolute; pointer-events: auto; width: 430px; max-width: calc(100vw - 16px); display: flex; flex-direction: column;
+  background: rgba(32, 34, 38, .97); border: 1px solid #4b4f57; border-radius: 10px; box-shadow: 0 0 0 1px rgba(0,0,0,.55), 0 6px 18px rgba(0,0,0,.55); }
+.win .ph { height: 32px; padding-left: 30px; }
+.win .body { max-height: min(560px, calc(100vh - 60px)); }
+.win[hidden], .body[hidden] { display: none; }
 .pane[hidden] { display: none; }
 
 /* --- kontrolki --- */

@@ -75,13 +75,15 @@
                 .map((l) => l.replace(/[\s ]+/g, ' ').trim())
                 .filter(Boolean);
             const F = {
-                lines, sides: [[], []], actors: {}, attacks: [], samples: [],
+                lines, sides: [[], []], count: {}, actors: {}, attacks: [], samples: [],
                 anomalies: [], unparsed: [], winners: [], fallen: [], legendHits: [],
                 ended: false, draw: false, started: false,
             };
             const A = (n) => { n = n.trim(); return F.actors[n] || (F.actors[n] = newActor(n)); };
             const P = (s) => parseFloat(s);
             const N = (s) => parseInt(String(s).replace(/\D/g, ''), 10) || 0;
+            // Kilka rodzajów obrażeń gra skleja w jeden ciąg, np. „+1200+829” albo „-900-611”.
+            const sum = (s) => (String(s).match(/\d+/g) || []).reduce((x, n) => x + Number(n), 0);
             const opp = (n) => {
                 const a = F.actors[n];
                 if (!a || a.side == null) return null;
@@ -112,6 +114,7 @@
                 const a = A(name);
                 a.pending += amount;
                 if (amount) a.pendingKinds.push(kind);
+                if (p == null || isNaN(p)) return; // linia bez % HP: zmiana rozliczy się przy następnej
                 if (a.lastPct == null) {
                     a.firstPct = p; a.lastPct = p; a.firstAfterChange = amount !== 0;
                     a.pending = 0; a.pendingKinds = [];
@@ -163,7 +166,8 @@
                         n = n.replace(/^[,\s]+/, '').trim();
                         if (!n) return;
                         const a = A(n); a.side = side; a.info = info;
-                        F.sides[side].push(a.name);
+                        F.count[a.name] = (F.count[a.name] || 0) + 1;
+                        if (!F.sides[side].includes(a.name)) F.sides[side].push(a.name);
                     };
                     while ((mm = re.exec(s))) { found = true; add(mm[1], mm[2]); }
                     if (!found) s.split(/,\s*/).forEach((n) => add(n, ''));
@@ -192,16 +196,25 @@
                     a.casts[m[2]] = (a.casts[m[2]] || 0) + 1;
                     return;
                 }
-                if ((m = L.match(/^(.+?)\(([\d.]+)%\) uderzył\S* z siłą \+?(\d+)/))) {
+                if ((m = L.match(/^(.+?)\(([\d.]+)%\) uderzył\S* z siłą ((?:\s*\+?\d+)+)/))) {
                     closeOpen();
                     const n = m[1].trim();
                     hp(n, P(m[2]), 0, i, '');
-                    cur = { attacker: n, power: N(m[3]), mods: [], legends: [], idx: i };
+                    cur = { attacker: n, power: sum(m[3]), mods: [], legends: [], idx: i };
                     const a = A(n); a.attacks++; a.power += cur.power;
                     return;
                 }
-                if ((m = L.match(/^(.+?)\(([\d.]+)%\) otrzymał\S* -?(\d+) obrażeń/))) {
+                if ((m = L.match(/^(.+?)(?:\(([\d.]+)%\))? otrzymał\S* (\d+)(?: \(osłabione o \d+%\))? obrażeń (od ognia|od zimna|od błyskawic|fizycznych|nieuchronnych)/))) {
                     const t = m[1].trim(), d = N(m[3]);
+                    hp(t, P(m[2]), -d, i, m[4]);
+                    A(t).taken += d;
+                    const src = cur ? cur.attacker : lastCaster && lastCaster !== t ? lastCaster : opp(t);
+                    if (src && src !== t) A(src)[/^od /.test(m[4]) ? 'dmgDot' : 'dmgSkill'] += d;
+                    return;
+                }
+                // bez liczby = cios nie zadał obrażeń (np. unik)
+                if ((m = L.match(/^(.+?)\(([\d.]+)%\) otrzymał\S*((?:\s*[+-]?\d+)*)\s*obrażeń/))) {
+                    const t = m[1].trim(), d = sum(m[3]);
                     hp(t, P(m[2]), -d, i, 'cios');
                     A(t).taken += d;
                     if (!cur) { anomaly(i, `„${t} otrzymał ${d}” bez poprzedzającego „uderzył z siłą”.`); return; }
@@ -217,7 +230,7 @@
                     cur = null;
                     return;
                 }
-                if ((m = L.match(/^-(\d+) obrażeń otrzymał\S* (.+?)\(([\d.]+)%\)/))) {
+                if ((m = L.match(/^-(\d+)(?: \(osłabione o \d+%\))? obrażeń otrzymał\S* (.+?)(?:\(([\d.]+)%\)|\.?$)/))) {
                     const t = m[2].trim(), d = N(m[1]);
                     hp(t, P(m[3]), -d, i, 'umiejętność');
                     A(t).taken += d;
@@ -278,6 +291,7 @@
         function verifyFight(F) {
             F.checked = 0; F.ok = 0;
             for (const a of Object.values(F.actors)) {
+                if (F.count[a.name] > 1) continue; // log nie mówi, który z imienników oberwał
                 const ss = F.samples.filter((s) => s.name === a.name);
                 const ratios = ss.filter((s) => s.amount !== 0 && Math.abs(s.to - s.from) >= 1 && Math.sign(s.amount) === Math.sign(s.to - s.from))
                     .map((s) => Math.abs(s.amount) * 100 / Math.abs(s.to - s.from));
@@ -313,7 +327,7 @@
                 }
             }
             if (F.ended) {
-                F.fallen.forEach((n) => { const a = F.actors[n]; if (a && a.lastPct > 0.005) F.anomalies.push({ idx: F.lines.length - 1, level: 'warn', msg: `${n} poległ, ale ostatnie HP w logu to ${a.lastPct}%.` }); });
+                F.fallen.forEach((n) => { const a = F.actors[n]; if (a && !(F.count[n] > 1) && a.lastPct > 0.005) F.anomalies.push({ idx: F.lines.length - 1, level: 'warn', msg: `${n} poległ, ale ostatnie HP w logu to ${a.lastPct}%.` }); });
                 F.winners.forEach((n) => { const a = F.actors[n]; if (a && a.lastPct === 0) F.anomalies.push({ idx: F.lines.length - 1, level: 'warn', msg: `${n} wygrał, ale ma 0% HP.` }); });
             }
             F.anomalies.sort((x, y) => x.idx - y.idx);
@@ -324,8 +338,9 @@
             [...F.sides[0], ...F.sides[1], ...Object.keys(F.actors)].forEach((n) => { if (!seen.has(n)) { seen.add(n); out.push(F.actors[n]); } });
             return out;
         }
+        const nameX = (F, n) => n + (F.count[n] > 1 ? ` ×${F.count[n]}` : '');
         function fightTitle(F) {
-            const s = F.sides.map((x) => x.join(', ')).filter(Boolean);
+            const s = F.sides.map((x) => x.map((n) => nameX(F, n)).join(', ')).filter(Boolean);
             return s.length === 2 ? `${s[0]} vs ${s[1]}` : (s[0] || Object.keys(F.actors).join(', ') || 'walka');
         }
         function statRows(F) {
@@ -333,7 +348,7 @@
             return [
                 ['Poziom / prof.', (a) => a.info || '–'],
                 ['Wynik', (a) => F.winners.includes(a.name) ? 'Zwycięstwo' : F.fallen.includes(a.name) ? 'Poległ' : (F.draw ? 'Remis' : '–')],
-                ['HP start → koniec', (a) => a.firstPct == null ? '–' : `${a.firstAfterChange ? '≤' : ''}${a.firstPct}% → ${a.lastPct}%`],
+                ['HP start → koniec', (a) => a.firstPct == null || F.count[a.name] > 1 ? '–' : `${a.firstAfterChange ? '≤' : ''}${a.firstPct}% → ${a.lastPct}%`],
                 ['Szac. max HP', (a) => fmt(a.maxHP)],
                 ['Ataki (trafione / chybione)', (a) => `${a.attacks} (${a.landed} / ${a.missed})`],
                 ['Siła ataków (suma / śr.)', (a) => `${fmt(a.power)} / ${fmt(a.attacks ? a.power / a.attacks : null)}`],
@@ -460,7 +475,7 @@
 
         const table = (F, rows) => {
             const actors = actorOrder(F);
-            let h = `<div class="tbl-wrap"><table><tr><th></th>${actors.map((a) => `<th>${esc(a.name)}</th>`).join('')}</tr>`;
+            let h = `<div class="tbl-wrap"><table><tr><th></th>${actors.map((a) => `<th>${esc(nameX(F, a.name))}</th>`).join('')}</tr>`;
             for (const [lbl, fn] of rows) h += `<tr><td>${esc(lbl)}</td>${actors.map((a) => `<td>${esc(fn(a))}</td>`).join('')}</tr>`;
             return h + '</table></div>';
         };
@@ -471,7 +486,7 @@
             let h = `<div><span class="ttl">${esc(fightTitle(F))}</span> <span class="tag">${esc(KIND_NAME[F.kind] || KIND_NAME.unknown)}</span><br>${F.ended
                 ? (F.draw ? 'Remis' : 'Zwycięzca: <b>' + esc(F.winners.join(', ') || '?') + '</b>')
                 : '<span class="warn">Walka niezakończona</span>'}</div>`;
-            if (F.skipped) h += '<div class="muted">Nie zapisano w historii – ten typ walk jest odznaczony wyżej, w „Zapisuj w historii walki z”.</div>';
+            if (F.skipped) h += '<div class="muted">Nie zapisano w historii – ten typ walk jest odznaczony w panelu dodatków, w „Zapisuj w historii walki z”.</div>';
             h += table(F, statRows(F));
             const lr = legendRows(F);
             h += '<div class="sec">Bonusy legendarne</div>';
@@ -484,11 +499,20 @@
             h += warns.length ? `<span class="warn">uwagi: ${warns.length}</span>` : '<span class="ok">brak niezgodności ✔</span>';
             h += F.unparsed.length ? ` · <span class="info">nierozpoznane linie: ${F.unparsed.length}</span>` : '';
             h += '</div>';
+            const twins = Object.keys(F.count).filter((n) => F.count[n] > 1);
+            if (twins.length) h += `<div class="muted">HP nie sprawdzam dla: ${esc(twins.map((n) => nameX(F, n)).join(', '))} – log nie rozróżnia przeciwników o tej samej nazwie.</div>`;
             if (F.anomalies.length) h += '<ul>' + F.anomalies.map((x) => `<li class="${x.level}">${esc(x.msg)}<br><code>${esc(F.lines[x.idx] || '')}</code></li>`).join('') + '</ul>';
             if (F.unparsed.length) h += `<details><summary>Nierozpoznane linie (${F.unparsed.length})</summary><ul>${F.unparsed.map((u) => `<li><code>${esc(u.line)}</code></li>`).join('')}</ul></details>`;
             h += `<div class="btns">${btn('copy', 'Kopiuj podsumowanie')}${btn('copylog', 'Kopiuj log', 'grey')}</div>`;
             return h;
         }
+
+        // liczone z zapisanego logu, żeby po poprawkach w odczycie stare walki nie miały nieaktualnych uwag
+        const issueCache = new Map();
+        const issuesOf = (x) => {
+            if (!issueCache.has(x.id)) issueCache.set(x.id, x.text ? parseFight(x.text).anomalies.filter((a) => a.level === 'warn').length : x.issues);
+            return issueCache.get(x.id);
+        };
 
         function render() {
             if (!viewEl) return;
@@ -502,7 +526,7 @@
                 const hist = load(LS_HIST, []);
                 viewEl.innerHTML = hist.length
                     ? hist.map((x, i) => `<div class="hist" data-i="${i}">${new Date(x.time).toLocaleString('pl-PL')}${KIND_NAME[x.kind] ? ` <span class="tag">${esc(KIND_NAME[x.kind])}</span>` : ''}<br><b>${esc(x.title)}</b> — wygrał: ${esc(x.winner || '?')}
-                        ${x.issues ? `<span class="warn">(${x.issues} uwag)</span>` : '<span class="ok">✔</span>'}</div>`).join('')
+                        ${issuesOf(x) ? `<span class="warn">(${issuesOf(x)} uwag)</span>` : '<span class="ok">✔</span>'}</div>`).join('')
                       + `<div class="btns">${btn('clear', 'Wyczyść historię', 'red')}</div>`
                     : '<div class="muted">Historia jest pusta.</div>';
             } else if (v === 'paste') {
@@ -567,7 +591,8 @@
             render();
         };
 
-        const buildTab = (pane) => {
+        // Okno podsumowania (otwierane ikonką w rogu mapy)
+        const buildView = (box) => {
             const seg = el('div', { class: 'seg' });
             [['last', 'Ostatnia'], ['hist', 'Historia'], ['paste', 'Wklej log']].forEach(([id, text]) => {
                 segBtns[id] = el('button', { type: 'button', class: 'tab', text, onclick: () => setView(id) });
@@ -594,6 +619,12 @@
                     }
                 }
             });
+            box.append(seg, viewEl);
+            render();
+        };
+
+        // Zakładka w panelu: same ustawienia
+        const buildTab = (pane) => {
             const saveBoxes = el('div', { class: 'grid2' }, KINDS.map((k) => {
                 const input = el('input', { type: 'checkbox' });
                 input.checked = !!cfg.fight.save[k.id];
@@ -607,15 +638,15 @@
             };
             saveBoxes.addEventListener('change', syncSave);
             syncSave();
-            pane.append(seg,
+            pane.append(
+                UI.buttons(UI.button('Otwórz podsumowanie walk', () => MGA.Shell.openFight())),
+                UI.section('Historia'),
                 el('details', { class: 'savebox' }, saveInfo, saveBoxes,
                     UI.muted('Dotyczy nowych walk. W walce z grupą liczy się najwyższa ranga.')),
-                viewEl,
                 UI.section('Ustawienia'),
-                UI.check('Pokaż ikonkę z boku ekranu', 'fight.sideIcon', { hint: 'Otwiera i zamyka to okno jednym kliknięciem; można ją przeciągnąć', onChange: () => MGA.Shell.refresh() }),
+                UI.check('Pokaż ikonkę w rogu mapy', 'fight.sideIcon', { hint: 'Otwiera i zamyka okno z podsumowaniem i historią walk; można ją przeciągnąć', onChange: () => MGA.Shell.refresh() }),
                 UI.check('Pokaż dymek z wynikiem', 'fight.toast', { hint: 'Kliknięcie w dymek otwiera podsumowanie' }),
-                UI.check('Od razu otwórz to okno', 'fight.autoOpen'));
-            render();
+                UI.check('Po walce od razu otwórz podsumowanie', 'fight.autoOpen'));
         };
 
         // ---- Automatyczny odczyt po końcu walki ----
@@ -632,12 +663,12 @@
             const F = parseFight(text);
             show(F, text, 'auto');
             const warns = F.anomalies.filter((a) => a.level === 'warn').length;
-            if (cfg.fight.autoOpen) MGA.Shell.open('fight');
+            if (cfg.fight.autoOpen) MGA.Shell.openFight();
             if (cfg.fight.toast) {
                 MGA.Shell.toast([
                     '⚔ ', el('b', { text: fightTitle(F) }), ` — wygrał: ${F.winners.join(', ') || '?'} · `,
                     el('span', { class: warns ? 'warn' : 'ok', text: warns ? `${warns} uwag` : 'log spójny ✔' }),
-                ], () => MGA.Shell.open('fight'));
+                ], () => MGA.Shell.openFight());
             }
             console.log('[Dodatki]\n' + textSummary(F));
         }
@@ -662,7 +693,7 @@
         };
 
         return {
-            start, buildTab, render,
+            start, buildTab, buildView, render,
             status: () => {
                 const n = load(LS_HIST, []).length;
                 return `Historia: ${n} walk` + (current ? ` · ostatnia: ${fightTitle(current)}` : '');
