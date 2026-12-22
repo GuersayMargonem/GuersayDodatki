@@ -41,13 +41,14 @@
 .ic.off svg { opacity: .32; }
 .ic.off::after { content: ''; position: absolute; left: 8px; right: 8px; top: 50%; height: 2px; background: #e5483c;
   transform: rotate(-35deg); border-radius: 1px; opacity: 1; }
-/* boczna ikonka walk */
+/* ikonki w rogu mapy */
 .side { position: absolute; pointer-events: auto; width: 36px; height: 36px; display: flex; align-items: center; justify-content: center;
   background: rgba(32, 34, 38, .92); border: 1px solid #4b4f57; border-radius: 9px; box-shadow: 0 2px 8px rgba(0,0,0,.55);
   color: #cdd2d9; cursor: pointer; user-select: none; }
 .side:hover { background: #363940; color: #fff; }
 .side.on { background: #3d414a; border-color: #5b9bff; color: #fff; }
 .side svg { width: 20px; height: 20px; pointer-events: none; }
+.side .cnt { position: absolute; right: -5px; top: -6px; pointer-events: none; }
 .ic .cnt { position: absolute; right: -3px; top: -4px; }
 .cnt { min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: #d93b30; box-shadow: 0 0 0 2px rgba(32,34,38,.96);
   color: #fff; font: bold 10px/16px Arial, sans-serif; text-align: center; }

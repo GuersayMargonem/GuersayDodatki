@@ -61,13 +61,13 @@
             list.forEach((x) => seen.set(x.id, x.last || 0));
             if (news.length) {
                 MGA.Shell.toast(['⏰ ', el('b', { text: news.map((x) => x.text + (now - x.last > MIN ? ` (${when(x.last)})` : '')).join(' · ') })],
-                    () => MGA.Shell.open('remind'), TOAST_MS);
+                    () => MGA.Shell.openRemind(), TOAST_MS);
                 MGA.Shell.refresh();
             }
             render(list);
         }
 
-        // ---- zakładka ----
+        // ---- okienko (otwierane ikonką w rogu mapy) ----
         const listEl = el('div', { class: 'list' });
         let shape = null, timers = [];
         function render(list = read()) {
@@ -91,7 +91,7 @@
             timers.forEach(([t, x]) => { t.textContent = x.done ? 'minęło' : left(x.due - now); });
         }
 
-        const buildTab = (pane) => {
+        const buildView = (pane) => {
             const status = UI.status();
             const text = el('input', { class: 'input', type: 'text', maxlength: 120, placeholder: 'O czym przypomnieć? Np. sprawdź aukcję', 'aria-label': 'Treść przypomnienia' });
             const mode = el('select', { class: 'input', 'aria-label': 'Kiedy' },
@@ -137,8 +137,17 @@
             render();
         };
 
+        // Zakładka w panelu: same ustawienia
+        const buildTab = (pane) => {
+            pane.append(
+                UI.buttons(UI.button('Otwórz przypomnienia', () => MGA.Shell.openRemind())),
+                UI.section('Ustawienia'),
+                UI.check('Pokaż ikonkę w rogu mapy', 'remind.sideIcon', { hint: 'Otwiera i zamyka okienko z przypomnieniami', onChange: () => MGA.Shell.refresh() }),
+                UI.muted('Czerwona liczba przy ikonce mówi, ile przypomnień minęło i czeka na „OK”.'));
+        };
+
         return {
-            buildTab,
+            buildTab, buildView, render: () => render(),
             start: () => { tick(); setInterval(tick, 1000); },
             waiting: () => read().filter((x) => x.done).length, // minęły, a gracz ich jeszcze nie odhaczył
             status: () => { const l = read().filter((x) => !x.done).sort((a, b) => a.due - b.due); return l.length ? `Najbliższe: ${l[0].text} (${when(l[0].due)})` : 'Brak przypomnień'; },

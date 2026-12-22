@@ -29,7 +29,12 @@
         let layer, panel, body, lockBtn, colBtn, toastEl, toastTimer, oldWarn, alarmCnt, remindCnt;
         const icons = {}, panes = {}, inners = {}, offNotes = {}, homeStatus = {}, switches = { fight: [], alarm: [], e2: [], remind: [] };
         let isOpen = false;
-        let side = null, win = null; // ikonka w rogu mapy i otwierane nią okno podsumowania walk
+        // Ikonki w rogu mapy; każda otwiera swoje okno. icon, win, cnt i położenie x, y dochodzą przy budowie.
+        const GAP = 6;
+        const CORNER = [
+            { id: 'fight', title: 'Podsumowanie walk', api: Fight },
+            { id: 'remind', title: 'Przypomnienia', api: Remind },
+        ];
 
         // ---- włącznik dodatku (ten sam w zakładce dodatku i w zakładce "Dodatki") ----
         function setModule(id, on) {
@@ -103,63 +108,70 @@
                     revealed = true;
                     place();
                     panel.style.visibility = '';
-                    side.style.visibility = '';
+                    CORNER.forEach((c) => { c.icon.style.visibility = ''; });
                 }
             } else if (key !== lastKey) place();
             lastKey = key;
         }
-        // Ikonka walk: zawsze w lewym dolnym rogu mapy (bez przesuwania). Liczona z położenia mapy, więc działa przy każdej rozdzielczości.
+        // Ikonki w rogu: zawsze w lewym dolnym rogu mapy (bez przesuwania). Liczone z położenia mapy, więc działają przy każdej rozdzielczości.
         const sideX = (m) => clampN(Math.round(Math.max(m.left, 0) + 8), 0, window.innerWidth - SIDE_W);
         // Dół wolnego miejsca w rogu: krawędź mapy albo góra dodatkowego paska przycisków gry, jeśli zachodzi na ikonkę.
         function barTop(m) {
-            const x = sideX(m);
+            const x = sideX(m), n = CORNER.filter((c) => !c.icon.hidden).length || 1, w = n * (SIDE_W + GAP) - GAP;
             let y = Math.min(m.bottom, window.innerHeight);
             document.querySelectorAll('.bottom-left-additional .widget-button').forEach((b) => {
                 const r = b.getBoundingClientRect();
-                if (r.width && r.right > x && r.left < x + SIDE_W && r.top < y) y = r.top;
+                if (r.width && r.right > x && r.left < x + w && r.top < y) y = r.top;
             });
             return y;
         }
         function placeSide() {
-            if (!side) return;
+            if (!CORNER[0].icon) return;
             const m = mapRect();
-            side.style.left = sideX(m) + 'px';
-            side.style.top = clampN(Math.round(barTop(m) - SIDE_W - 6), 0, window.innerHeight - SIDE_W) + 'px';
-            placeWin();
+            const top = clampN(Math.round(barTop(m) - SIDE_W - 6), 0, window.innerHeight - SIDE_W);
+            let x = sideX(m);
+            CORNER.forEach((c) => {
+                Object.assign(c, { x, y: top });
+                c.icon.style.left = x + 'px';
+                c.icon.style.top = top + 'px';
+                if (!c.icon.hidden) x += SIDE_W + GAP;
+            });
+            CORNER.forEach(placeWin);
         }
-        // Okno walk: nad ikonką, nie wyższe niż miejsce nad nią.
-        function placeWin() {
-            if (!win || win.hidden) return;
-            const sx = parseFloat(side.style.left), sy = parseFloat(side.style.top);
-            win.style.maxHeight = Math.max(120, sy - 14) + 'px';
-            win.style.left = clampN(sx, 8, window.innerWidth - win.offsetWidth - 8) + 'px';
-            win.style.top = Math.max(8, Math.round(sy - 6 - win.offsetHeight)) + 'px';
+        // Okno nad swoją ikonką, nie wyższe niż miejsce nad nią.
+        function placeWin(c) {
+            if (!c.win || c.win.hidden) return;
+            c.win.style.maxHeight = Math.max(120, c.y - 14) + 'px';
+            c.win.style.left = clampN(c.x, 8, window.innerWidth - c.win.offsetWidth - 8) + 'px';
+            c.win.style.top = Math.max(8, Math.round(c.y - 6 - c.win.offsetHeight)) + 'px';
         }
-        function openFight() {
-            win.hidden = false;
-            Fight.render();
-            placeWin();
+        // Otwarte jest najwyżej jedno okno naraz, bo zajmują to samo miejsce.
+        function openWin(id) {
+            CORNER.forEach((c) => { c.win.hidden = c.id !== id; });
+            const c = CORNER.find((k) => k.id === id);
+            c.api.render();
+            placeWin(c);
             refresh();
         }
-        function closeFight() {
-            win.hidden = true;
+        function closeWin(c) {
+            c.win.hidden = true;
             refresh();
         }
-        const toggleFight = () => (win.hidden ? openFight() : closeFight());
-        function buildWin() {
-            const box = el('div', { class: 'body' });
-            const x = el('div', { class: 'hb', role: 'button', title: 'Zamknij', text: '✕' });
-            x.addEventListener('click', closeFight);
-            win = el('div', { class: 'win', hidden: true }, el('div', { class: 'ph' }, el('div', { class: 't', text: 'Podsumowanie walk' }), x), box);
-            layer.append(win);
-            Fight.buildView(box);
-            new ResizeObserver(placeWin).observe(win);
-        }
-        function buildSide() {
-            side = el('div', { class: 'side', role: 'button', 'data-tip': 'Podsumowanie walk – kliknij, aby otworzyć lub zamknąć', html: ICONS.fight });
-            side.style.visibility = 'hidden';
-            layer.append(side);
-            side.addEventListener('click', toggleFight);
+        function buildCorner() {
+            CORNER.forEach((c) => {
+                const box = el('div', { class: 'body' });
+                const x = el('div', { class: 'hb', role: 'button', title: 'Zamknij', text: '✕' });
+                x.addEventListener('click', () => closeWin(c));
+                c.win = el('div', { class: 'win', hidden: true }, el('div', { class: 'ph' }, el('div', { class: 't', text: c.title }), x), box);
+                c.icon = el('div', { class: 'side', role: 'button', 'data-tip': c.title + ' – kliknij, aby otworzyć lub zamknąć', html: ICONS[c.id] });
+                c.cnt = el('span', { class: 'cnt' });
+                c.icon.append(c.cnt);
+                c.icon.style.visibility = 'hidden';
+                c.icon.addEventListener('click', () => (c.win.hidden ? openWin(c.id) : closeWin(c)));
+                layer.append(c.icon, c.win);
+                c.api.buildView(box);
+                new ResizeObserver(() => placeWin(c)).observe(c.win);
+            });
         }
         function place() {
             if (!panel) return;
@@ -227,8 +239,7 @@
                 syncModule(m.id);
             });
             buildSettings(panes.set);
-            buildSide();
-            buildWin();
+            buildCorner();
 
             colBtn.addEventListener('click', () => setCollapsed(!P.collapsed));
             lockBtn.addEventListener('click', () => setLocked(!P.locked));
@@ -337,14 +348,19 @@
         // ---- odświeżanie (licznik, stany ikon, statusy) ----
         function refresh() {
             if (!panel) return;
-            side.hidden = !(cfg.modules.fight && cfg.fight.sideIcon);
-            if (!cfg.modules.fight) win.hidden = true;
-            side.classList.toggle('on', !win.hidden);
+            let moved = false;
+            CORNER.forEach((c) => {
+                const hide = !(cfg.modules[c.id] && cfg[c.id].sideIcon);
+                if (c.icon.hidden !== hide) { c.icon.hidden = hide; moved = true; }
+                if (!cfg.modules[c.id]) c.win.hidden = true;
+                c.icon.classList.toggle('on', !c.win.hidden);
+            });
+            if (moved) placeSide();
             const n = Alarm.getCount();
             const txt = cfg.modules.alarm && n > 0 ? (n > 99 ? '99+' : String(n)) : '';
             if (alarmCnt.textContent !== txt) alarmCnt.textContent = txt;
             const late = cfg.modules.remind && Remind.waiting() ? String(Remind.waiting()) : '';
-            if (remindCnt.textContent !== late) remindCnt.textContent = late;
+            [remindCnt, CORNER.find((c) => c.id === 'remind').cnt].forEach((c) => { if (c.textContent !== late) c.textContent = late; });
             Object.entries(icons).forEach(([id, ic]) => {
                 ic.classList.toggle('on', isOpen && cfg.ui.tab === id);
                 ic.classList.toggle('off', id !== 'set' && !cfg.modules[id]);
@@ -414,7 +430,7 @@
             }, 6000);
         }
 
-        return { start, open, close, openFight, toast, refresh };
+        return { start, open, close, openFight: () => openWin('fight'), openRemind: () => openWin('remind'), toast, refresh };
     })();
 
     Object.assign(MGA, { Shell });
