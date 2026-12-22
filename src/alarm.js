@@ -33,6 +33,8 @@
             horn: { type: 'sawtooth', gain: 0.8, notes: [0, 1].map((i) => [i * 0.42, 520, 0.36, 260]) },
             chime: { type: 'sine', bell: true, gain: 1, notes: [[0, 784, 0.45], [0.16, 988, 0.45], [0.32, 1175, 0.7]] },
             duo: { type: 'sine', bell: true, gain: 1, notes: [[0, 784, 0.45], [0.18, 1175, 0.7]] },
+            // przypomnienie: budzik „pi-pi-pi”, inny niż dźwięki o graczach
+            remind: { type: 'square', gain: 0.35, notes: [0, 0.13, 0.26, 0.7, 0.83, 0.96].map((t) => [t, 1568, 0.09]) },
             blip: { type: 'sine', bell: true, gain: 1, notes: [[0, 784, 0.7]] },
         };
         const SOUND_NAMES = {

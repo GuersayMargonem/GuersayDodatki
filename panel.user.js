@@ -3,8 +3,8 @@
 // @name:pl      Margonem NI – Panel dodatków by GuerSay
 // @name:en      Margonem NI – Panel dodatków by GuerSay
 // @namespace    margonem-pakiet-dodatkow
-// @version      4.1.15
-// @description  Alarm obecności, powiadomienia Discord, podsumowanie walk i darmowe przedmioty w jednym oknie. Wszystko w jednym panelu z ikonami.
+// @version      4.1.16
+// @description  Alarm obecności, powiadomienia Discord, podsumowanie walk i przypomnienia w jednym oknie. Wszystko w jednym panelu z ikonami.
 // @author       GuerSay
 // @match        https://*.margonem.pl/*
 // @match        https://*.margonem.com/*
@@ -24,20 +24,20 @@
 // @noframes
 // @updateURL    https://raw.githubusercontent.com/GuersayMargonem/GuersayDodatki/main/panel.user.js
 // @downloadURL  https://raw.githubusercontent.com/GuersayMargonem/GuersayDodatki/main/panel.user.js
-// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.15/src/core.js
-// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.15/src/ui.js
-// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.15/src/alarm.js
-// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.15/src/e2.js
-// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.15/src/fight.js
-// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.15/src/news.js
-// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.15/src/update.js
-// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.15/src/shell.js
+// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.16/src/core.js
+// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.16/src/ui.js
+// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.16/src/alarm.js
+// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.16/src/e2.js
+// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.16/src/fight.js
+// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.16/src/remind.js
+// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.16/src/update.js
+// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.16/src/shell.js
 // ==/UserScript==
 
 /*
  * Budowa:
  *  - Cały interfejs żyje w Shadow DOM: style gry nie sięgają do środka, a nasze nie wychodzą na zewnątrz.
- *  - Panel dodatków: tytuł, rząd ikon (Walki · Alarm · E2 · Darmowe · Dodatki). Kliknięcie ikony rozwija panel w dół
+ *  - Panel dodatków: tytuł, rząd ikon (Walki · Alarm · E2 · Przypomnienia · Dodatki). Kliknięcie ikony rozwija panel w dół
  *    z ustawieniami tego dodatku; ponowne kliknięcie zwija. Każdy dodatek ma włącznik.
  *  - Strzałki zwijają panel do paska tytułu, kłódka przypina go w miejscu (domyślnie przypięty obok obszaru gry).
  */
@@ -48,12 +48,12 @@
     window.__mgaLoaded = true;
 
     const MGA = window.MGA || {};
-    const missing = ['UI', 'Alarm', 'E2', 'Fight', 'News', 'Update', 'Shell'].filter((k) => !MGA[k]);
+    const missing = ['UI', 'Alarm', 'E2', 'Fight', 'Remind', 'Update', 'Shell'].filter((k) => !MGA[k]);
     if (missing.length) {
         console.error('[Panel dodatków by GuerSay] nie wczytały się pliki z src/, brakuje: ' + missing.join(', '));
         return;
     }
-    const { VERSION, Alarm, E2, Fight, News, Update, Shell } = MGA;
+    const { VERSION, Alarm, E2, Fight, Remind, Update, Shell } = MGA;
 
     // =====================================================================
     //  START – czekamy, aż gra zbuduje interfejs
@@ -71,7 +71,7 @@
         step('alarm', () => { Alarm.start(); Alarm.onCount(Shell.refresh); });
         step('E2', E2.start);
         step('walki', Fight.start);
-        step('darmowe przedmioty', News.start);
+        step('przypomnienia', Remind.start);
         step('aktualizacje', Update.start);
         console.log(`%c[Panel dodatków by GuerSay] v${VERSION} uruchomiony`, 'color:#7fcf68');
     }, 300);

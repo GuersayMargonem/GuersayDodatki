@@ -3,7 +3,7 @@
 
     const MGA = window.MGA;
     if (!MGA || MGA.Shell) return;
-    const { VERSION, cfg, save, el, esc, clampN, shield, CSS, ICONS, UI, Alarm, E2, Fight, News, Update } = MGA;
+    const { VERSION, cfg, save, el, esc, clampN, shield, CSS, ICONS, UI, Alarm, E2, Fight, Remind, Update } = MGA;
 
     // =====================================================================
     //  PANEL DODATKÓW: tytuł, rząd ikon, rozwijana treść, zwijanie, kłódka (przypięcie)
@@ -12,25 +12,24 @@
         { id: 'fight', name: 'Podsumowanie walk', desc: 'Statystyki i weryfikacja logu po każdej walce.', api: Fight },
         { id: 'alarm', name: 'Alarm obecności', desc: 'Dźwięk i miganie karty, gdy na mapę wejdzie inny gracz.', api: Alarm },
         { id: 'e2', name: 'Powiadomienia Discord', desc: 'Elity II, herosi i wrogowie na kanał Discorda.', api: E2 },
-        { id: 'news', name: 'Darmowe przedmioty', desc: 'Odbiera pozycje za 0 SŁ z okna Aktualności.', api: News },
+        { id: 'remind', name: 'Przypomnienia', desc: 'Własne budziki w grze, np. „sprawdź aukcję za 30 minut”.', api: Remind },
     ];
     const OLD_SCRIPTS = ['#mn-alarm-ui', '#margo-notifier-ui', '#mn-e2-ui', '#mfs-btn'];
     const ICON_TITLES = {
         fight: 'Walki – ustawienia podsumowania i historii',
         alarm: 'Alarm obecności – inni gracze na mapie',
         e2: 'Powiadomienia Discord – elity II, herosi i wrogowie',
-        news: 'Darmowe przedmioty – odbieranie z okna Aktualności',
+        remind: 'Przypomnienia – własne budziki',
         set: 'Dodatki – włączanie i wyłączanie',
     };
 
     const Shell = (() => {
         const P = cfg.ui.panel;
         const SIDE_W = 36;
-        let layer, panel, body, lockBtn, colBtn, toastEl, toastTimer, oldWarn, alarmCnt;
-        const icons = {}, panes = {}, inners = {}, offNotes = {}, homeStatus = {}, switches = { fight: [], alarm: [], e2: [], news: [] };
+        let layer, panel, body, lockBtn, colBtn, toastEl, toastTimer, oldWarn, alarmCnt, remindCnt;
+        const icons = {}, panes = {}, inners = {}, offNotes = {}, homeStatus = {}, switches = { fight: [], alarm: [], e2: [], remind: [] };
         let isOpen = false;
         let side = null, win = null; // ikonka w rogu mapy i otwierane nią okno podsumowania walk
-        let gift = null; // druga ikonka w rogu mapy: odbiór darmowych przedmiotów
 
         // ---- włącznik dodatku (ten sam w zakładce dodatku i w zakładce "Dodatki") ----
         function setModule(id, on) {
@@ -105,31 +104,27 @@
                     place();
                     panel.style.visibility = '';
                     side.style.visibility = '';
-                    gift.style.visibility = '';
                 }
             } else if (key !== lastKey) place();
             lastKey = key;
         }
-        // Ikonki walk i darmowych przedmiotów: zawsze w lewym dolnym rogu mapy (bez przesuwania). Liczone z położenia mapy, więc działają przy każdej rozdzielczości.
+        // Ikonka walk: zawsze w lewym dolnym rogu mapy (bez przesuwania). Liczona z położenia mapy, więc działa przy każdej rozdzielczości.
         const sideX = (m) => clampN(Math.round(Math.max(m.left, 0) + 8), 0, window.innerWidth - SIDE_W);
         // Dół wolnego miejsca w rogu: krawędź mapy albo góra dodatkowego paska przycisków gry, jeśli zachodzi na ikonkę.
-        const GAP = 6;
-        const cornerIcons = () => [side, gift].filter((i) => i && !i.hidden);
         function barTop(m) {
-            const x = sideX(m), w = Math.max(1, cornerIcons().length) * (SIDE_W + GAP) - GAP;
+            const x = sideX(m);
             let y = Math.min(m.bottom, window.innerHeight);
             document.querySelectorAll('.bottom-left-additional .widget-button').forEach((b) => {
                 const r = b.getBoundingClientRect();
-                if (r.width && r.right > x && r.left < x + w && r.top < y) y = r.top;
+                if (r.width && r.right > x && r.left < x + SIDE_W && r.top < y) y = r.top;
             });
             return y;
         }
         function placeSide() {
             if (!side) return;
             const m = mapRect();
-            const top = clampN(Math.round(barTop(m) - SIDE_W - 6), 0, window.innerHeight - SIDE_W) + 'px';
-            [side, gift].forEach((i) => { i.style.left = sideX(m) + 'px'; i.style.top = top; });
-            if (!side.hidden) gift.style.left = sideX(m) + SIDE_W + GAP + 'px';
+            side.style.left = sideX(m) + 'px';
+            side.style.top = clampN(Math.round(barTop(m) - SIDE_W - 6), 0, window.innerHeight - SIDE_W) + 'px';
             placeWin();
         }
         // Okno walk: nad ikonką, nie wyższe niż miejsce nad nią.
@@ -165,10 +160,6 @@
             side.style.visibility = 'hidden';
             layer.append(side);
             side.addEventListener('click', toggleFight);
-            gift = el('div', { class: 'side', role: 'button', 'data-tip': 'Darmowe przedmioty – kliknij, aby odebrać z Aktualności', html: ICONS.news });
-            gift.style.visibility = 'hidden';
-            layer.append(gift);
-            gift.addEventListener('click', () => News.claimAll({ notify: true }));
         }
         function place() {
             if (!panel) return;
@@ -209,7 +200,7 @@
 
             const row = el('div', { class: 'icons' });
             body = el('div', { class: 'body', hidden: true });
-            ['fight', 'alarm', 'e2', 'news', 'set'].forEach((id) => {
+            ['fight', 'alarm', 'e2', 'remind', 'set'].forEach((id) => {
                 icons[id] = el('div', { class: 'ic', role: 'button', 'data-tip': ICON_TITLES[id], html: ICONS[id] });
                 icons[id].addEventListener('click', () => (isOpen && cfg.ui.tab === id ? close() : open(id)));
                 row.append(icons[id]);
@@ -218,6 +209,8 @@
             });
             alarmCnt = el('span', { class: 'cnt' });
             icons.alarm.append(alarmCnt);
+            remindCnt = el('span', { class: 'cnt' });
+            icons.remind.append(remindCnt);
             const updateCnt = el('span', { class: 'cnt' });
             icons.set.append(updateCnt);
             Update.onChange((v) => { updateCnt.textContent = v ? '!' : ''; });
@@ -331,29 +324,27 @@
         }
 
         // ---- dymek ----
-        function toast(content, onClick) {
+        function toast(content, onClick, ms = 8000) {
             if (toastEl) toastEl.remove();
             clearTimeout(toastTimer);
             toastEl = el('div', { class: 'toast', title: 'Kliknij, aby otworzyć' }, ...[].concat(content));
             toastEl.addEventListener('click', () => { toastEl.remove(); onClick && onClick(); });
             layer.append(toastEl);
             const t = toastEl;
-            toastTimer = setTimeout(() => { t.style.opacity = '0'; setTimeout(() => t.remove(), 400); }, 8000);
+            toastTimer = setTimeout(() => { t.style.opacity = '0'; setTimeout(() => t.remove(), 400); }, ms);
         }
 
         // ---- odświeżanie (licznik, stany ikon, statusy) ----
         function refresh() {
             if (!panel) return;
-            const before = cornerIcons().length + (side.hidden ? 0 : 10);
             side.hidden = !(cfg.modules.fight && cfg.fight.sideIcon);
-            gift.hidden = !(cfg.modules.news && cfg.news.sideIcon);
-            gift.classList.toggle('on', News.isBusy());
-            if (before !== cornerIcons().length + (side.hidden ? 0 : 10)) placeSide();
             if (!cfg.modules.fight) win.hidden = true;
             side.classList.toggle('on', !win.hidden);
             const n = Alarm.getCount();
             const txt = cfg.modules.alarm && n > 0 ? (n > 99 ? '99+' : String(n)) : '';
             if (alarmCnt.textContent !== txt) alarmCnt.textContent = txt;
+            const late = cfg.modules.remind && Remind.waiting() ? String(Remind.waiting()) : '';
+            if (remindCnt.textContent !== late) remindCnt.textContent = late;
             Object.entries(icons).forEach(([id, ic]) => {
                 ic.classList.toggle('on', isOpen && cfg.ui.tab === id);
                 ic.classList.toggle('off', id !== 'set' && !cfg.modules[id]);
@@ -409,7 +400,7 @@
             });
             layer.addEventListener('pointerdown', hideTip);
 
-            if (!['fight', 'alarm', 'e2', 'news', 'set'].includes(cfg.ui.tab)) cfg.ui.tab = 'fight';
+            if (!['fight', 'alarm', 'e2', 'remind', 'set'].includes(cfg.ui.tab)) cfg.ui.tab = 'fight';
             build();
             setTab(cfg.ui.tab);
             refresh();
