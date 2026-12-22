@@ -30,6 +30,7 @@
         const icons = {}, panes = {}, inners = {}, offNotes = {}, homeStatus = {}, switches = { fight: [], alarm: [], e2: [], news: [] };
         let isOpen = false;
         let side = null, win = null; // ikonka w rogu mapy i otwierane nią okno podsumowania walk
+        let gift = null; // druga ikonka w rogu mapy: odbiór darmowych przedmiotów
 
         // ---- włącznik dodatku (ten sam w zakładce dodatku i w zakładce "Dodatki") ----
         function setModule(id, on) {
@@ -104,27 +105,31 @@
                     place();
                     panel.style.visibility = '';
                     side.style.visibility = '';
+                    gift.style.visibility = '';
                 }
             } else if (key !== lastKey) place();
             lastKey = key;
         }
-        // Ikonka walk: zawsze w lewym dolnym rogu mapy (bez przesuwania). Liczona z położenia mapy, więc działa przy każdej rozdzielczości.
+        // Ikonki walk i darmowych przedmiotów: zawsze w lewym dolnym rogu mapy (bez przesuwania). Liczone z położenia mapy, więc działają przy każdej rozdzielczości.
         const sideX = (m) => clampN(Math.round(Math.max(m.left, 0) + 8), 0, window.innerWidth - SIDE_W);
         // Dół wolnego miejsca w rogu: krawędź mapy albo góra dodatkowego paska przycisków gry, jeśli zachodzi na ikonkę.
+        const GAP = 6;
+        const cornerIcons = () => [side, gift].filter((i) => i && !i.hidden);
         function barTop(m) {
-            const x = sideX(m);
+            const x = sideX(m), w = Math.max(1, cornerIcons().length) * (SIDE_W + GAP) - GAP;
             let y = Math.min(m.bottom, window.innerHeight);
             document.querySelectorAll('.bottom-left-additional .widget-button').forEach((b) => {
                 const r = b.getBoundingClientRect();
-                if (r.width && r.right > x && r.left < x + SIDE_W && r.top < y) y = r.top;
+                if (r.width && r.right > x && r.left < x + w && r.top < y) y = r.top;
             });
             return y;
         }
         function placeSide() {
             if (!side) return;
             const m = mapRect();
-            side.style.left = sideX(m) + 'px';
-            side.style.top = clampN(Math.round(barTop(m) - SIDE_W - 6), 0, window.innerHeight - SIDE_W) + 'px';
+            const top = clampN(Math.round(barTop(m) - SIDE_W - 6), 0, window.innerHeight - SIDE_W) + 'px';
+            [side, gift].forEach((i) => { i.style.left = sideX(m) + 'px'; i.style.top = top; });
+            if (!side.hidden) gift.style.left = sideX(m) + SIDE_W + GAP + 'px';
             placeWin();
         }
         // Okno walk: nad ikonką, nie wyższe niż miejsce nad nią.
@@ -160,6 +165,10 @@
             side.style.visibility = 'hidden';
             layer.append(side);
             side.addEventListener('click', toggleFight);
+            gift = el('div', { class: 'side', role: 'button', 'data-tip': 'Darmowe przedmioty – kliknij, aby odebrać z Aktualności', html: ICONS.news });
+            gift.style.visibility = 'hidden';
+            layer.append(gift);
+            gift.addEventListener('click', () => News.claimAll({ notify: true }));
         }
         function place() {
             if (!panel) return;
@@ -335,7 +344,11 @@
         // ---- odświeżanie (licznik, stany ikon, statusy) ----
         function refresh() {
             if (!panel) return;
+            const before = cornerIcons().length + (side.hidden ? 0 : 10);
             side.hidden = !(cfg.modules.fight && cfg.fight.sideIcon);
+            gift.hidden = !(cfg.modules.news && cfg.news.sideIcon);
+            gift.classList.toggle('on', News.isBusy());
+            if (before !== cornerIcons().length + (side.hidden ? 0 : 10)) placeSide();
             if (!cfg.modules.fight) win.hidden = true;
             side.classList.toggle('on', !win.hidden);
             const n = Alarm.getCount();

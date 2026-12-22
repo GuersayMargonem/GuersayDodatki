@@ -81,21 +81,27 @@
             return false;
         }
 
-        async function claimAll({ auto = false } = {}) {
+        // notify: kliknięto poza panelem, więc wynik zawsze pokazuje też dymek
+        async function claimAll({ auto = false, notify = false } = {}) {
             if (busy || !cfg.modules.news) return;
             busy = true;
+            MGA.Shell.refresh();
+            const say = (text, isErr) => {
+                statusEl.set(text, isErr);
+                if (notify) MGA.Shell.toast([el('b', { text: 'Darmowe przedmioty: ' }), text], () => MGA.Shell.open('news'));
+            };
             try {
                 if (!newsPanel()) {
                     const btn = document.querySelector('.main-buttons-container .widget-button .news-icon') || document.querySelector('.widget-news-icon');
-                    if (!btn) { statusEl.set('Nie widzę ikonki Aktualności na pasku gry. Otwórz to okno ręcznie i kliknij jeszcze raz.', true); return; }
+                    if (!btn) { say('Nie widzę ikonki Aktualności na pasku gry. Otwórz to okno ręcznie i kliknij jeszcze raz.', true); return; }
                     statusEl.set('Otwieram Aktualności…');
                     btn.click();
                     for (let t = 0; t < CONFIRM_MS && !newsPanel(); t += 200) await wait(200);
-                    if (!newsPanel()) { statusEl.set('Okno Aktualności się nie otworzyło. Spróbuj jeszcze raz.', true); return; }
+                    if (!newsPanel()) { say('Okno Aktualności się nie otworzyło. Spróbuj jeszcze raz.', true); return; }
                     await wait(500); // nazwy przedmiotów dochodzą chwilę po oknie
                 }
                 const todo = available(read()).filter((x) => !auto || !tried.has(x.id));
-                if (!todo.length) { statusEl.set('Nie ma nic darmowego do odebrania.'); return; }
+                if (!todo.length) { say('Nie ma nic darmowego do odebrania.'); return; }
                 const done = [], failed = [];
                 for (const x of todo) {
                     if (!cfg.modules.news) break;
@@ -111,6 +117,7 @@
                 if (parts.length) MGA.Shell.toast([el('b', { text: 'Darmowe przedmioty: ' }), parts.join(' ')], () => MGA.Shell.open('news'));
             } finally {
                 busy = false;
+                MGA.Shell.refresh();
                 render();
             }
         }
@@ -128,7 +135,7 @@
                 const n = available(read()).filter((x) => !tried.has(x.id)).length;
                 if (!n) return;
                 if (cfg.news.auto) claimAll({ auto: true });
-                else MGA.Shell.toast([el('b', { text: `Darmowe przedmioty do odebrania: ${n}. ` }), 'Kliknij, aby odebrać.'], () => claimAll());
+                else MGA.Shell.toast([el('b', { text: `Darmowe przedmioty do odebrania: ${n}. ` }), 'Kliknij, aby odebrać.'], () => claimAll({ notify: true }));
             }, 700);
         }
 
@@ -139,6 +146,7 @@
                 UI.section('W oknie Aktualności'),
                 listEl,
                 UI.section('Ustawienia'),
+                UI.check('Pokaż ikonkę w rogu mapy', 'news.sideIcon', { hint: 'Kliknięcie od razu odbiera darmowe przedmioty', onChange: () => MGA.Shell.refresh() }),
                 UI.check('Odbieraj same po otwarciu Aktualności', 'news.auto', { hint: 'Bez tego dodatek tylko przypomina dymkiem' }),
                 UI.muted('Dodatek klika tylko pozycje z ceną 0 SŁ. Płatnych ofert nie rusza.'),
             );
@@ -147,6 +155,7 @@
 
         return {
             buildTab, read, claimAll,
+            isBusy: () => busy,
             start: () => { setInterval(watch, 500); },
             status: () => {
                 const list = read();
