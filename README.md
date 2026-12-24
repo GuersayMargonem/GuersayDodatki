@@ -1,6 +1,6 @@
 # Margonem NI – Panel dodatków by GuerSay
 
-Alarm obecności, powiadomienia Discord, podsumowanie walk i przypomnienia w jednym panelu.
+Alarm obecności, powiadomienia Discord, podsumowanie walk, przypomnienia i ważność przedmiotów w jednym panelu.
 
 ## Instalacja
 
@@ -21,6 +21,7 @@ Alarm obecności, powiadomienia Discord, podsumowanie walk i przypomnienia w jed
 | `src/e2.js` | Powiadomienia Discord (E2, herosi, wrogowie) |
 | `src/fight.js` | podsumowanie walk |
 | `src/remind.js` | przypomnienia |
+| `src/expiry.js` | ważność przedmiotów |
 | `src/update.js` | sprawdzanie aktualizacji |
 | `src/shell.js` | okno panelu |
 

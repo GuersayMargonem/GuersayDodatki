@@ -13,7 +13,9 @@ window.GM_getValue = (k, d) => { const v = localStorage.getItem('gm:' + k); retu
 window.GM_setValue = (k, v) => localStorage.setItem('gm:' + k, JSON.stringify(v));
 window.GM_xmlhttpRequest = o => { sent.push({ url: o.url, data: JSON.parse(o.data) }); setTimeout(() => o.onload({ status: 204 }), 10); };
 window.players = {}; window.mobs = {};
-window.Engine = { others: { check: () => players, updateData() {}, removeOne() {}, onClear() {} }, npcs: { check: () => mobs } };
+const inH = h => 'lvl=1;expires=' + Math.floor(Date.now() / 1000 + h * 3600) + ';opis=x';
+window.bag = [{ id: 1, name: 'Stary ornament', stat: inH(-90) }, { id: 2, name: 'Pieśń <b>x</b>', stat: inH(50) }, { id: 3, name: 'Aura', stat: inH(5000) }, { id: 4, name: 'Miecz', stat: 'expire_duration=5;lvl=2' }];
+window.Engine = { others: { check: () => players, updateData() {}, removeOne() {}, onClear() {} }, npcs: { check: () => mobs }, items: { fetchLocationItems: () => bag } };
 </script>
 <script>
 // Wczytuje pliki z @require w kolejności z nagłówka, ale z tego folderu zamiast z sieci.

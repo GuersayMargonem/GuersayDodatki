@@ -31,7 +31,7 @@
 .hb svg { width: 15px; height: 15px; }
 .hb.lock.on { color: #5b9bff; }
 
-.icons { display: flex; justify-content: center; gap: 4px; padding: 0 8px 8px; flex: none; }
+.icons { display: flex; justify-content: center; gap: 2px; padding: 0 8px 8px; flex: none; }
 .panel.collapsed .icons, .panel.collapsed .body { display: none; }
 .ic { position: relative; width: 34px; height: 32px; flex: none; display: flex; align-items: center; justify-content: center;
   border: 1px solid transparent; border-radius: 8px; color: #cdd2d9; cursor: pointer; }
@@ -128,7 +128,7 @@ textarea { height: 150px; resize: vertical; font: 11px Consolas, monospace; }
 .tab.on { background: #3d414a; border-color: #6b727e; color: #fff; }
 .seg .sp { flex: 1; }
 .ttl { color: #fff; font-weight: bold; }
-.ok { color: #7fd48c; } .warn { color: #ff8a7a; } .info { color: #9cc3ff; }
+.ok { color: #7fd48c; } .warn { color: #ff8a7a; } .info { color: #9cc3ff; } .soon { color: #e0a45a; }
 .tbl-wrap { overflow-x: auto; margin-top: 6px; }
 table { border-collapse: collapse; width: 100%; font-size: 11px; }
 th { color: #fff; text-align: left; padding: 3px 4px; border-bottom: 1px solid #555a63; }
@@ -164,6 +164,8 @@ details { margin-top: 6px; } summary { cursor: pointer; color: #bfc4cb; }
         e2: svg('M21 3L3 10.4l7.2 2.6L12.6 20zM21 3L10.2 13'),
         // budzik
         remind: svg('M12 9v4.5l3 1.8M5 3.5L2.5 6M19 3.5L21.5 6', '<circle cx="12" cy="13" r="7.5"/>'),
+        // klepsydra
+        expiry: svg('M6 3h12M6 21h12M7.5 3v3.5L12 12l4.5-5.5V3M7.5 21v-3.5L12 12l4.5 5.5V21'),
         // suwaki – włączanie dodatków i ustawienia
         set: svg('M4 7h9M17 7h3M4 17h3M11 17h9', '<circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'),
         collapse: svg('M14 10l6-6M14 10V5.5M14 10h4.5M10 14l-6 6M10 14v4.5M10 14H5.5'),

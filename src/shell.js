@@ -3,7 +3,7 @@
 
     const MGA = window.MGA;
     if (!MGA || MGA.Shell) return;
-    const { VERSION, cfg, save, el, esc, clampN, shield, CSS, ICONS, UI, Alarm, E2, Fight, Remind, Update } = MGA;
+    const { VERSION, cfg, save, el, esc, clampN, shield, CSS, ICONS, UI, Alarm, E2, Fight, Remind, Expiry, Update } = MGA;
 
     // =====================================================================
     //  PANEL DODATKÓW: tytuł, rząd ikon, rozwijana treść, zwijanie, kłódka (przypięcie)
@@ -13,6 +13,7 @@
         { id: 'alarm', name: 'Alarm obecności', desc: 'Dźwięk i miganie karty, gdy na mapę wejdzie inny gracz.', api: Alarm },
         { id: 'e2', name: 'Powiadomienia Discord', desc: 'Elity II, herosi i wrogowie na kanał Discorda.', api: E2 },
         { id: 'remind', name: 'Przypomnienia', desc: 'Własne budziki w grze, np. „sprawdź aukcję za 30 minut”.', api: Remind },
+        { id: 'expiry', name: 'Ważność przedmiotów', desc: 'Pokazuje przedmioty, które straciły ważność albo niedługo ją stracą.', api: Expiry },
     ];
     const OLD_SCRIPTS = ['#mn-alarm-ui', '#margo-notifier-ui', '#mn-e2-ui', '#mfs-btn'];
     const ICON_TITLES = {
@@ -20,20 +21,22 @@
         alarm: 'Alarm obecności – inni gracze na mapie',
         e2: 'Powiadomienia Discord – elity II, herosi i wrogowie',
         remind: 'Przypomnienia – własne budziki',
+        expiry: 'Ważność przedmiotów – nieważne i niedługo wygasające',
         set: 'Dodatki – włączanie i wyłączanie',
     };
 
     const Shell = (() => {
         const P = cfg.ui.panel;
         const SIDE_W = 36;
-        let layer, panel, body, lockBtn, colBtn, toastEl, toastTimer, oldWarn, alarmCnt, remindCnt;
-        const icons = {}, panes = {}, inners = {}, offNotes = {}, homeStatus = {}, switches = { fight: [], alarm: [], e2: [], remind: [] };
+        let layer, panel, body, lockBtn, colBtn, toastEl, toastTimer, oldWarn, alarmCnt;
+        const icons = {}, panes = {}, inners = {}, offNotes = {}, homeStatus = {}, switches = { fight: [], alarm: [], e2: [], remind: [], expiry: [] };
         let isOpen = false;
         // Ikonki w rogu mapy; każda otwiera swoje okno. icon, win, cnt i położenie x, y dochodzą przy budowie.
         const GAP = 6;
         const CORNER = [
             { id: 'fight', title: 'Podsumowanie walk', api: Fight },
             { id: 'remind', title: 'Przypomnienia', api: Remind },
+            { id: 'expiry', title: 'Ważność przedmiotów', api: Expiry },
         ];
 
         // ---- włącznik dodatku (ten sam w zakładce dodatku i w zakładce "Dodatki") ----
@@ -212,7 +215,7 @@
 
             const row = el('div', { class: 'icons' });
             body = el('div', { class: 'body', hidden: true });
-            ['fight', 'alarm', 'e2', 'remind', 'set'].forEach((id) => {
+            ['fight', 'alarm', 'e2', 'remind', 'expiry', 'set'].forEach((id) => {
                 icons[id] = el('div', { class: 'ic', role: 'button', 'data-tip': ICON_TITLES[id], html: ICONS[id] });
                 icons[id].addEventListener('click', () => (isOpen && cfg.ui.tab === id ? close() : open(id)));
                 row.append(icons[id]);
@@ -221,8 +224,7 @@
             });
             alarmCnt = el('span', { class: 'cnt' });
             icons.alarm.append(alarmCnt);
-            remindCnt = el('span', { class: 'cnt' });
-            icons.remind.append(remindCnt);
+            CORNER.filter((c) => c.api.waiting).forEach((c) => { c.rowCnt = el('span', { class: 'cnt' }); icons[c.id].append(c.rowCnt); });
             const updateCnt = el('span', { class: 'cnt' });
             icons.set.append(updateCnt);
             Update.onChange((v) => { updateCnt.textContent = v ? '!' : ''; });
@@ -359,8 +361,10 @@
             const n = Alarm.getCount();
             const txt = cfg.modules.alarm && n > 0 ? (n > 99 ? '99+' : String(n)) : '';
             if (alarmCnt.textContent !== txt) alarmCnt.textContent = txt;
-            const late = cfg.modules.remind && Remind.waiting() ? String(Remind.waiting()) : '';
-            [remindCnt, CORNER.find((c) => c.id === 'remind').cnt].forEach((c) => { if (c.textContent !== late) c.textContent = late; });
+            CORNER.filter((c) => c.api.waiting).forEach((c) => {
+                const k = cfg.modules[c.id] && c.api.waiting() ? String(c.api.waiting()) : '';
+                [c.rowCnt, c.cnt].forEach((e) => { if (e.textContent !== k) e.textContent = k; });
+            });
             Object.entries(icons).forEach(([id, ic]) => {
                 ic.classList.toggle('on', isOpen && cfg.ui.tab === id);
                 ic.classList.toggle('off', id !== 'set' && !cfg.modules[id]);
@@ -416,7 +420,7 @@
             });
             layer.addEventListener('pointerdown', hideTip);
 
-            if (!['fight', 'alarm', 'e2', 'remind', 'set'].includes(cfg.ui.tab)) cfg.ui.tab = 'fight';
+            if (!['fight', 'alarm', 'e2', 'remind', 'expiry', 'set'].includes(cfg.ui.tab)) cfg.ui.tab = 'fight';
             build();
             setTab(cfg.ui.tab);
             refresh();
@@ -430,7 +434,7 @@
             }, 6000);
         }
 
-        return { start, open, close, openFight: () => openWin('fight'), openRemind: () => openWin('remind'), toast, refresh };
+        return { start, open, close, openFight: () => openWin('fight'), openRemind: () => openWin('remind'), openExpiry: () => openWin('expiry'), toast, refresh };
     })();
 
     Object.assign(MGA, { Shell });

@@ -7,7 +7,7 @@
 
     const PAGE = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
     const exportFn = (fn) => (typeof exportFunction === 'function' ? exportFunction(fn, PAGE) : fn);
-    const VERSION = '4.1.18'; // ustawia release.js
+    const VERSION = '4.1.19'; // ustawia release.js
     const WORLD = location.hostname.split('.')[0];
 
     // =====================================================================
@@ -15,13 +15,14 @@
     // =====================================================================
     const STORE_KEY = 'mga.config';
     const DEFAULTS = {
-        modules: { alarm: true, e2: true, fight: true, remind: true },
+        modules: { alarm: true, e2: true, fight: true, remind: true, expiry: true },
         alarm: { sound: true, volume: 0.2, everyNewPlayer: true, flashTitle: true, groupSounds: false,
             groups: { enemy: 'siren', clanEnemy: 'horn', friend: 'chime', clan: 'duo', ally: 'blip', other: 'default' } },
         e2: { webhook: '', e2: true, heroes: false, onColor: true, onTimers: true, onMap: true, onClan: true, onEnemy: false, onClanEnemy: false },
         fight: { toast: true, autoOpen: false, sideIcon: true,
             save: { player: true, common: true, elite: true, elite2: true, elite3: true, hero: true, colossus: true, titan: true, unknown: true } },
         remind: { sideIcon: true },
+        expiry: { sideIcon: true, toast: true, days: 7 },
         update: { auto: true },
         ui: {
             tab: 'fight',
