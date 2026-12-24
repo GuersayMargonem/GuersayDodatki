@@ -3,7 +3,7 @@
 // @name:pl      Margonem NI – Panel dodatków by GuerSay
 // @name:en      Margonem NI – Panel dodatków by GuerSay
 // @namespace    margonem-pakiet-dodatkow
-// @version      4.1.20
+// @version      4.1.21
 // @description  Alarm obecności, powiadomienia Discord, podsumowanie walk, przypomnienia i ważność przedmiotów w jednym oknie. Wszystko w jednym panelu z ikonami.
 // @author       GuerSay
 // @match        https://*.margonem.pl/*
@@ -24,15 +24,15 @@
 // @noframes
 // @updateURL    https://raw.githubusercontent.com/GuersayMargonem/GuersayDodatki/main/panel.user.js
 // @downloadURL  https://raw.githubusercontent.com/GuersayMargonem/GuersayDodatki/main/panel.user.js
-// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.20/src/core.js
-// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.20/src/ui.js
-// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.20/src/alarm.js
-// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.20/src/e2.js
-// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.20/src/fight.js
-// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.20/src/remind.js
-// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.20/src/expiry.js
-// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.20/src/update.js
-// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.20/src/shell.js
+// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.21/src/core.js
+// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.21/src/ui.js
+// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.21/src/alarm.js
+// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.21/src/e2.js
+// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.21/src/fight.js
+// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.21/src/remind.js
+// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.21/src/expiry.js
+// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.21/src/update.js
+// @require      https://cdn.jsdelivr.net/gh/GuersayMargonem/GuersayDodatki@4.1.21/src/shell.js
 // ==/UserScript==
 
 /*

@@ -2,6 +2,8 @@
 <body style="margin:0;background:#345;height:100vh">
 <div class="interface-layer" style="position:absolute;left:260px;top:20px;width:900px;height:600px;background:#263"><div class="game-layer" style="position:absolute;top:60px;bottom:60px;left:0;right:245px;background:#474"></div><span class="location-name">Testowa Mapa</span></div>
 <div id="log"></div>
+<style>.item{position:absolute;width:32px;height:32px}.item .highlight,.item canvas{position:absolute;left:0;top:0;width:32px;height:32px}.item .icon{background:#a83}</style>
+<div style="position:absolute;left:1000px;top:200px"><div class="item item-id-1" style="left:0"><div class="highlight"></div><canvas class="icon"></canvas><canvas class="canvas-notice"></canvas></div><div class="item item-id-2" style="left:40px"><canvas class="icon"></canvas></div></div>
 <script>
 // Atrapy funkcji Tampermonkey i silnika gry. Nic nie jest wysyłane do sieci.
 window.unsafeWindow = window; window.sent = []; window.errs = [];

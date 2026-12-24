@@ -55,6 +55,22 @@
             ].filter(Boolean), () => MGA.Shell.openExpiry(), TOAST_MS);
         }
 
+        // ---- podświetlenie nieważnych w torbie: sam styl dla klas „item-id-…” gry, bez zmieniania jej elementów ----
+        let styleEl = null;
+        function mark() {
+            const ids = cfg.modules.expiry && cfg.expiry.mark ? (last || []).filter((x) => x.state === 'expired' && /^\d+$/.test(x.id)).map((x) => x.id) : [];
+            const css = ids.length ? ids.map((id) => `.item.item-id-${id}::after`).join(',')
+                + '{content:"" !important;display:block !important;position:absolute !important;inset:0 !important;width:auto !important;height:auto !important;'
+                + 'box-sizing:border-box !important;border:2px solid #ff3b30 !important;background:rgba(255,40,30,.28) !important;'
+                + 'box-shadow:0 0 6px 1px rgba(255,59,48,.9) !important;pointer-events:none !important;z-index:5 !important;}' : '';
+            if (!styleEl) {
+                if (!css) return;
+                styleEl = el('style', { id: 'mga-expiry-mark' });
+                document.head.append(styleEl);
+            }
+            if (styleEl.textContent !== css) styleEl.textContent = css;
+        }
+
         let last = null, lastTotal = -1;
         function tick() {
             if (!cfg.modules.expiry) return;
@@ -63,6 +79,7 @@
             if (last && total === lastTotal && cfg.expiry.toast) notify(last);
             lastTotal = total;
             render();
+            mark();
             MGA.Shell.refresh();
         }
 
@@ -105,6 +122,7 @@
                 UI.section('Ustawienia'),
                 el('div', { class: 'row static' }, el('span', { class: 'lbl', text: 'Ostrzegaj' }), days),
                 UI.check('Pokaż dymek', 'expiry.toast', { hint: 'Raz, gdy zbliża się termin, i raz, gdy przedmiot straci ważność' }),
+                UI.check('Podświetl nieważne przedmioty w torbie', 'expiry.mark', { hint: 'Czerwona ramka na przedmiocie, który stracił ważność', onChange: mark }),
                 UI.check('Pokaż ikonkę w rogu mapy', 'expiry.sideIcon', { hint: 'Otwiera i zamyka okienko z listą', onChange: () => MGA.Shell.refresh() }),
                 UI.muted('Czerwona liczba przy ikonce to przedmioty nieważne i te, które niedługo stracą ważność. Dodatek niczego nie usuwa.'));
         };
@@ -112,7 +130,8 @@
         const count = (state) => (last || []).filter((x) => x.state === state).length;
         return {
             buildTab, buildView,
-            render: () => { last = read(); render(); },
+            disable: mark, // zdejmuje podświetlenie
+            render: () => { last = read(); render(); mark(); },
             start: () => { tick(); setInterval(tick, TICK_MS); },
             waiting: () => count('expired') + count('soon'),
             status: () => (last ? `Nieważne: ${count('expired')} · niedługo: ${count('soon')}` : 'Czekam na przedmioty z gry'),
